@@ -67,34 +67,49 @@ jobs:
           set -euo pipefail
           ./scripts/feeds update -a 2>&1 | tee feeds-update.log
 
-          # Remove stock mosdns to avoid conflict with sbwml/luci-app-mosdns v5 (keep v2ray-geodata for v2ray-geoip/v2ray-geosite)
-          rm -rf feeds/packages/net/mosdns
-
           mkdir -p package/extra
-          git clone --depth=1 -b v5 https://github.com/sbwml/luci-app-mosdns.git package/extra/luci-app-mosdns
           git clone --depth=1 https://github.com/kongfl888/luci-app-adguardhome.git package/extra/luci-app-adguardhome
 
           ./scripts/feeds install -a 2>&1 | tee feeds-install.log
 
-      - name: Pre-bundle jasonxtt/mosdns (mosdns-T linux-arm64) into files/usr/bin/mosdns
+      - name: Pre-bundle jasonxtt/atomdns (Rust arm64 musl + WebUI + procd init) into files/
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           set -euo pipefail
-          TAG=$(curl -fsSL https://api.github.com/repos/jasonxtt/mosdns/releases \
-            | jq -r '[.[] | select(.tag_name | startswith("v"))][0].tag_name // "v0.7.3"')
-          ASSET_URL=$(curl -fsSL "https://api.github.com/repos/jasonxtt/mosdns/releases/tags/${TAG}" \
-            | jq -r '.assets[] | select(.name | test("linux-arm64\\.tar\\.gz$")) | .browser_download_url' | head -n 1)
-          echo "Downloading mosdns-T ${TAG}: ${ASSET_URL}"
-          mkdir -p /tmp/mosdns-t files/usr/bin
-          curl -fsSL "$ASSET_URL" -o /tmp/mosdns-t/mosdns.tar.gz
-          tar -xzf /tmp/mosdns-t/mosdns.tar.gz -C /tmp/mosdns-t
-          BIN_PATH=$(find /tmp/mosdns-t -type f -name "mosdns" | head -n 1)
+          cp -rv "$GITHUB_WORKSPACE/files/." files/
+          chmod 755 files/etc/init.d/atomdns
+
+          REL_JSON=$(curl -fsSL https://api.github.com/repos/jasonxtt/atomdns/releases/latest)
+          TAG=$(echo "$REL_JSON" | jq -r '.tag_name')
+          ARM64_URL=$(echo "$REL_JSON" | jq -r '.assets[] | select(.name == "atomdns-linux-arm64.tar.gz") | .browser_download_url')
+          AMD64_URL=$(echo "$REL_JSON" | jq -r '.assets[] | select(.name == "atomdns-linux-amd64-musl.tar.gz") | .browser_download_url')
+          WEBUI_URL=$(echo "$REL_JSON" | jq -r '.assets[] | select(.name == "atomdns-webui.tar.gz") | .browser_download_url')
+
+          echo "Downloading AtomDNS ${TAG}: ${ARM64_URL}"
+          mkdir -p /tmp/atomdns /tmp/atomdns-amd64 files/usr/bin files/etc/atomdns/ui/main files/etc/atomdns/rule files/etc/atomdns/cache
+          curl -fsSL "$ARM64_URL" -o /tmp/atomdns/atomdns-arm64.tar.gz
+          tar -xzf /tmp/atomdns/atomdns-arm64.tar.gz -C /tmp/atomdns
+          BIN_PATH=$(find /tmp/atomdns -type f -name "atomdns" | head -n 1)
           test -n "$BIN_PATH"
-          cp "$BIN_PATH" files/usr/bin/mosdns
-          chmod 755 files/usr/bin/mosdns
-          file files/usr/bin/mosdns
-          ls -lh files/usr/bin/mosdns
-          echo "$TAG" > mosdns-t-version.txt
+          cp "$BIN_PATH" files/usr/bin/atomdns
+          chmod 755 files/usr/bin/atomdns
+
+          if [ -n "$WEBUI_URL" ] && [ "$WEBUI_URL" != "null" ]; then
+            echo "Downloading AtomDNS WebUI: ${WEBUI_URL}"
+            curl -fsSL "$WEBUI_URL" -o /tmp/atomdns/webui.tar.gz
+            tar -xzf /tmp/atomdns/webui.tar.gz -C files/etc/atomdns/ui/main
+          fi
+
+          # Verify host amd64 binary smoke test (--version)
+          curl -fsSL "$AMD64_URL" -o /tmp/atomdns-amd64/atomdns-amd64.tar.gz
+          tar -xzf /tmp/atomdns-amd64/atomdns-amd64.tar.gz -C /tmp/atomdns-amd64
+          HOST_BIN=$(find /tmp/atomdns-amd64 -type f -name "atomdns" | head -n 1)
+          chmod 755 "$HOST_BIN"
+          "$HOST_BIN" version
+
+          file files/usr/bin/atomdns
+          ls -lh files/usr/bin/atomdns
+          echo "$TAG" > atomdns-version.txt
 
       - name: Generate and verify .config
         working-directory: ${{ env.BUILD_DIR }}
@@ -149,7 +164,7 @@ jobs:
             /mnt/immortalwrt-ax6000/.config
             /mnt/immortalwrt-ax6000/config.buildinfo
             /mnt/immortalwrt-ax6000/source-commit.txt
-            /mnt/immortalwrt-ax6000/mosdns-t-version.txt
+            /mnt/immortalwrt-ax6000/atomdns-version.txt
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true
@@ -175,7 +190,7 @@ jobs:
           TAG="ax6000-ubootmod-$(date +%Y%m%d)-r${{ github.run_number }}"
           gh release create "$TAG" firmware/* \
             --title "Redmi AX6000 (ubootmod) ImmortalWrt ${TAG}" \
-            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Pre-bundled: mosdns-T (jasonxtt/mosdns linux-arm64) in /usr/bin/mosdns"
+            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Theme: Argon | Pre-bundled: AtomDNS (jasonxtt/atomdns Rust arm64 musl + WebUI) in /usr/bin/atomdns"
 
           # Delete all older releases and their tags so Releases keeps only the latest build
           for old_tag in $(gh release list --limit 100 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName"); do

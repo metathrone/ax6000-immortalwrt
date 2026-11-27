@@ -32,6 +32,9 @@ def main() -> None:
         "CONFIG_PACKAGE_docker",
         "CONFIG_PACKAGE_samba4",
         "CONFIG_PACKAGE_dae",
+        "CONFIG_PACKAGE_mosdns",
+        "CONFIG_PACKAGE_luci-app-mosdns",
+        "CONFIG_PACKAGE_luci-theme-argon",
     )
 
     for line in base_cfg.read_text(encoding="utf-8").splitlines():

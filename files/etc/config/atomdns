@@ -1,0 +1,4 @@
+config atomdns 'config'
+	option enabled '0'
+	option workdir '/etc/atomdns'
+	option configfile 'config_custom.yaml'

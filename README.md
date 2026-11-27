@@ -6,12 +6,13 @@
 
 ## 核心配置
 - **Target**：`mediatek/filogic` → `xiaomi_redmi-router-ax6000-ubootmod`
-- **基础配置**：继承 `defconfig/mt7986-ax6000.config`（保留 MT7986 硬件 Wi-Fi / WED / HWNAT），并由 `config.seed` 精确控制插件清单。
-- **预置二进制**：编译期自动拉取 `jasonxtt/mosdns`（`linux-arm64`）写入 `files/usr/bin/mosdns`（`chmod 755`）。
-- **严格排除**：`docker`、`dockerd`、`samba4`、`passwall`、`openclash`、`homeproxy`、`luci-app-ssr-plus`、`dae`。
+- **主题**：内置 `luci-theme-argon` + `luci-app-argon-config`（含中文语言包）
+- **基础配置**：继承 `defconfig/mt7986-ax6000.config`（保留 MT7986 硬件 Wi-Fi / FullCone NAT），并由 `config.seed` 精确控制插件清单。
+- **预置 AtomDNS（替代 MosDNS-T）**：编译期自动拉取 [jasonxtt/atomdns](https://github.com/jasonxtt/atomdns) 纯 Rust 静态链接版（`atomdns-linux-arm64.tar.gz`）写入 `files/usr/bin/atomdns`（`chmod 755`），同时内置 WebUI（`files/etc/atomdns/ui/main`）与原生 OpenWrt `procd` 服务（`/etc/init.d/atomdns`、`/etc/config/atomdns`）。
+- **严格排除**：`mosdns`、`luci-app-mosdns`、`docker`、`dockerd`、`samba4`、`passwall`、`openclash`、`homeproxy`、`luci-app-ssr-plus`、`dae`。
 
 ## 刷机后验证
 ```bash
-df -h /overlay && mosdns version
+df -h /overlay && atomdns version
 ```
-确认 `/overlay` 剩余空间大于 70MB 且 `mosdns` 正常输出版本号。
+确认 `/overlay` 剩余空间大于 70MB 且 `atomdns` 正常输出版本号。
