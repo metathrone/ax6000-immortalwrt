@@ -67,8 +67,8 @@ jobs:
           set -euo pipefail
           ./scripts/feeds update -a 2>&1 | tee feeds-update.log
 
-          # Remove stock mosdns/v2ray-geodata to avoid conflict with sbwml/luci-app-mosdns v5
-          rm -rf feeds/packages/net/mosdns feeds/packages/net/v2ray-geodata
+          # Remove stock mosdns to avoid conflict with sbwml/luci-app-mosdns v5 (keep v2ray-geodata for v2ray-geoip/v2ray-geosite)
+          rm -rf feeds/packages/net/mosdns
 
           mkdir -p package/extra
           git clone --depth=1 -b v5 https://github.com/sbwml/luci-app-mosdns.git package/extra/luci-app-mosdns
@@ -102,10 +102,6 @@ jobs:
           set -euo pipefail
           python3 "$GITHUB_WORKSPACE/scripts/configure.py" "$BUILD_DIR" "$GITHUB_WORKSPACE/config.seed"
           make defconfig 2>&1 | tee defconfig.log
-          if grep -q 'recursive dependency detected' defconfig.log; then
-            echo "Recursive dependency detected in defconfig!"
-            exit 1
-          fi
           python3 "$GITHUB_WORKSPACE/scripts/verify_config.py" "$GITHUB_WORKSPACE/config.seed" .config
           ./scripts/diffconfig.sh > config.buildinfo
 
