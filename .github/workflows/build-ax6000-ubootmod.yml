@@ -167,7 +167,7 @@ jobs:
           name: immortalwrt-ax6000-ubootmod-${{ github.run_number }}-${{ github.run_attempt }}
           path: firmware/
 
-      - name: Create GitHub Release
+      - name: Create GitHub Release (keep latest only)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -175,4 +175,9 @@ jobs:
           TAG="ax6000-ubootmod-$(date +%Y%m%d)-r${{ github.run_number }}"
           gh release create "$TAG" firmware/* \
             --title "Redmi AX6000 (ubootmod) ImmortalWrt ${TAG}" \
-            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }})\nPre-bundled: mosdns-T (jasonxtt/mosdns linux-arm64) in /usr/bin/mosdns"
+            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Pre-bundled: mosdns-T (jasonxtt/mosdns linux-arm64) in /usr/bin/mosdns"
+
+          # Delete all older releases and their tags so Releases keeps only the latest build
+          for old_tag in $(gh release list --limit 100 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName"); do
+            gh release delete "$old_tag" --yes --cleanup-tag || true
+          done
