@@ -1,0 +1,182 @@
+name: Build ImmortalWrt AX6000 (ubootmod)
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "build = 完整编译固件；configure = 仅检查依赖、.config 与预置二进制，不编译"
+        type: choice
+        options: [build, configure]
+        default: build
+      publish_release:
+        description: "编译成功后发布到 GitHub Releases"
+        type: boolean
+        default: true
+      source_branch:
+        description: "chasey-dev/immortalwrt-mt798x-rebase 分支"
+        type: string
+        default: rework-24.10
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ax6000-immortalwrt-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TZ: Asia/Shanghai
+  BUILD_DIR: /mnt/immortalwrt-ax6000
+  FORCE_UNSAFE_CONFIGURE: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+
+      - name: Prepare hosted runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-setuptools \
+            rsync swig unzip zlib1g-dev file wget curl ca-certificates \
+            subversion time patch pkg-config libelf-dev xsltproc \
+            bzip2 gzip xz-utils zstd cpio bc jq
+          sudo install -d -o "$USER" -g "$(id -gn)" "$BUILD_DIR"
+          df -h / /mnt
+
+      - name: Clone chasey-dev/immortalwrt-mt798x-rebase
+        run: |
+          git clone --depth=1 -b "${{ inputs.source_branch }}" \
+            https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git "$BUILD_DIR"
+          git -C "$BUILD_DIR" rev-parse --short HEAD > "$BUILD_DIR/source-commit.txt"
+          echo "Source commit: $(cat "$BUILD_DIR/source-commit.txt")"
+
+      - name: Update feeds and add extra LuCI packages
+        working-directory: ${{ env.BUILD_DIR }}
+        run: |
+          set -euo pipefail
+          ./scripts/feeds update -a 2>&1 | tee feeds-update.log
+
+          # Remove stock mosdns/v2ray-geodata to avoid conflict with sbwml/luci-app-mosdns v5
+          rm -rf feeds/packages/net/mosdns feeds/packages/net/v2ray-geodata
+
+          mkdir -p package/extra
+          git clone --depth=1 -b v5 https://github.com/sbwml/luci-app-mosdns.git package/extra/luci-app-mosdns
+          git clone --depth=1 https://github.com/kongfl888/luci-app-adguardhome.git package/extra/luci-app-adguardhome
+
+          ./scripts/feeds install -a 2>&1 | tee feeds-install.log
+
+      - name: Pre-bundle jasonxtt/mosdns (mosdns-T linux-arm64) into files/usr/bin/mosdns
+        working-directory: ${{ env.BUILD_DIR }}
+        run: |
+          set -euo pipefail
+          TAG=$(curl -fsSL https://api.github.com/repos/jasonxtt/mosdns/releases \
+            | jq -r '[.[] | select(.tag_name | startswith("v"))][0].tag_name // "v0.7.3"')
+          ASSET_URL=$(curl -fsSL "https://api.github.com/repos/jasonxtt/mosdns/releases/tags/${TAG}" \
+            | jq -r '.assets[] | select(.name | test("linux-arm64\\.tar\\.gz$")) | .browser_download_url' | head -n 1)
+          echo "Downloading mosdns-T ${TAG}: ${ASSET_URL}"
+          mkdir -p /tmp/mosdns-t files/usr/bin
+          curl -fsSL "$ASSET_URL" -o /tmp/mosdns-t/mosdns.tar.gz
+          tar -xzf /tmp/mosdns-t/mosdns.tar.gz -C /tmp/mosdns-t
+          BIN_PATH=$(find /tmp/mosdns-t -type f -name "mosdns" | head -n 1)
+          test -n "$BIN_PATH"
+          cp "$BIN_PATH" files/usr/bin/mosdns
+          chmod 755 files/usr/bin/mosdns
+          file files/usr/bin/mosdns
+          ls -lh files/usr/bin/mosdns
+          echo "$TAG" > mosdns-t-version.txt
+
+      - name: Generate and verify .config
+        working-directory: ${{ env.BUILD_DIR }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/scripts/configure.py" "$BUILD_DIR" "$GITHUB_WORKSPACE/config.seed"
+          make defconfig 2>&1 | tee defconfig.log
+          if grep -q 'recursive dependency detected' defconfig.log; then
+            echo "Recursive dependency detected in defconfig!"
+            exit 1
+          fi
+          python3 "$GITHUB_WORKSPACE/scripts/verify_config.py" "$GITHUB_WORKSPACE/config.seed" .config
+          ./scripts/diffconfig.sh > config.buildinfo
+
+      - name: Download sources
+        if: inputs.operation == 'build'
+        working-directory: ${{ env.BUILD_DIR }}
+        run: |
+          set -euo pipefail
+          make download -j8 2>&1 | tee download.log
+          find dl -size -1024c -exec ls -l {} \; -delete
+
+      - name: Build firmware
+        if: inputs.operation == 'build'
+        working-directory: ${{ env.BUILD_DIR }}
+        run: |
+          set -euo pipefail
+          make -j"$(nproc)" 2>&1 | tee build.log || make -j1 V=s 2>&1 | tee build-retry.log
+
+      - name: Collect firmware images
+        if: inputs.operation == 'build'
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/firmware"
+          cp -v "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-ubootmod* "$GITHUB_WORKSPACE/firmware/"
+          cp -v "$BUILD_DIR/config.buildinfo" "$GITHUB_WORKSPACE/firmware/"
+          (cd "$GITHUB_WORKSPACE/firmware" && sha256sum * > sha256sums.txt)
+          ls -lh "$GITHUB_WORKSPACE/firmware"
+
+      - name: Upload firmware artifact
+        if: success() && inputs.operation == 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-ax6000-ubootmod-${{ github.run_number }}-${{ github.run_attempt }}
+          path: firmware/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ax6000-diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            /mnt/immortalwrt-ax6000/*.log
+            /mnt/immortalwrt-ax6000/.config
+            /mnt/immortalwrt-ax6000/config.buildinfo
+            /mnt/immortalwrt-ax6000/source-commit.txt
+            /mnt/immortalwrt-ax6000/mosdns-t-version.txt
+          if-no-files-found: warn
+          retention-days: 14
+          include-hidden-files: true
+
+  release:
+    needs: build
+    if: inputs.operation == 'build' && inputs.publish_release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download firmware artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: immortalwrt-ax6000-ubootmod-${{ github.run_number }}-${{ github.run_attempt }}
+          path: firmware/
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ax6000-ubootmod-$(date +%Y%m%d)-r${{ github.run_number }}"
+          gh release create "$TAG" firmware/* \
+            --title "Redmi AX6000 (ubootmod) ImmortalWrt ${TAG}" \
+            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }})\nPre-bundled: mosdns-T (jasonxtt/mosdns linux-arm64) in /usr/bin/mosdns"
