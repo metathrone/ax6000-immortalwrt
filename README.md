@@ -1,18 +1,25 @@
-# Redmi AX6000 (ubootmod) ImmortalWrt 云编译仓库
+# Redmi AX6000 (ubootmod) ImmortalWrt 24.10 云编译固件
 
-参考 [Se7enMuting/Actions-OpenWrt](https://github.com/Se7enMuting/Actions-OpenWrt) 的云编译工作流结构，基于 [chasey-dev/immortalwrt-mt798x-rebase](https://github.com/chasey-dev/immortalwrt-mt798x-rebase)（`rework-24.10`）构建红米 AX6000（`ubootmod` 110MB 大分区）定制固件。
+基于 [chasey-dev/immortalwrt-mt798x-rebase](https://github.com/chasey-dev/immortalwrt-mt798x-rebase)（`rework-24.10` 分支），面向红米 AX6000（`ubootmod` 110MB 大分区，MT7986A 平台）的**高稳定家庭主路由**云编译固件仓库。
 
-> **刷机前务必备份原厂分区**：刷入 `ubootmod` 分区表前，请通过 SSH 完整导出原厂 `BL2`、`FIP`、`Factory`（无线射频校准数据）分区并保存到本地。
+> [!WARNING]
+> **刷机前务必备份原厂分区**：首次刷入 `ubootmod` 分区表前，请通过 SSH 完整导出原厂 `BL2`、`FIP`、`Factory`（无线射频校准数据）分区并离线保存。
 
-## 核心配置
-- **Target**：`mediatek/filogic` → `xiaomi_redmi-router-ax6000-ubootmod`
-- **主题**：内置 `luci-theme-argon` + `luci-app-argon-config`（含中文语言包）
-- **基础配置**：继承 `defconfig/mt7986-ax6000.config`（保留 MT7986 硬件 Wi-Fi / FullCone NAT），并由 `config.seed` 精确控制插件清单。
-- **预置 AtomDNS（替代 MosDNS-T）**：编译期自动拉取 [jasonxtt/atomdns](https://github.com/jasonxtt/atomdns) 纯 Rust 静态链接版（`atomdns-linux-arm64.tar.gz`）写入 `files/usr/bin/atomdns`（`chmod 755`），同时内置 WebUI（`files/etc/atomdns/ui/main`）与原生 OpenWrt `procd` 服务（`/etc/init.d/atomdns`、`/etc/config/atomdns`）。
-- **严格排除**：`mosdns`、`luci-app-mosdns`、`docker`、`dockerd`、`samba4`、`passwall`、`openclash`、`homeproxy`、`luci-app-ssr-plus`、`dae`。
+## 核心特性
+- **硬件驱动与加速**：保留 `mt7986-ax6000` 闭源无线驱动（支持 **WED 2.0** 无线硬件卸载）与 **MTK HWNAT (`mediatek_hnat`)**，兼容 `mwan3` 双线分流。
+- **内置核心软件**：
+  - **DNS 分流**：预置 [jasonxtt/atomdns](https://github.com/jasonxtt/atomdns) 纯 Rust 静态链接版（`/usr/bin/atomdns`）+ 内置 WebUI（`/etc/atomdns/ui/main`）+ `procd` 服务（`/etc/init.d/atomdns`）。
+  - **广告过滤**：`AdGuardHome` + `luci-app-adguardhome`。
+  - **双线与远程回家**：`mwan3` + `luci-app-mwan3`、`WireGuard`、`ddns-go`、`UPnP`。
+  - **Web 主题**：`luci-theme-argon` + `luci-app-argon-config` + 中文语言包。
+- **轻量化裁剪**：严格排除 `mosdns`、`docker`、`samba4`、`passwall`、`openclash`、`homeproxy`、`dae` 等高占用组件，保持主路由极简高稳。
+
+## 云编译策略
+- **仅手动触发**（`workflow_dispatch`，无定时编译），支持 `config-check`（快速依赖校验）与 `build`（完整固件编译）。
+- **GitHub Releases 仅保留最新制品**，每次发布后自动清理旧 Release 与对应 Tag。
 
 ## 刷机后验证
 ```bash
 df -h /overlay && atomdns version
 ```
-确认 `/overlay` 剩余空间大于 70MB 且 `atomdns` 正常输出版本号。
+确认 `/overlay` 剩余空间充裕且 `atomdns` 正常输出版本号。
