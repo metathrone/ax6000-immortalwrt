@@ -128,7 +128,7 @@ jobs:
         run: |
           set -euo pipefail
           make download -j8 2>&1 | tee download.log
-          find dl -size -1024c -exec ls -l {} \; -delete
+          find dl -type f -empty -exec ls -l {} \; -delete
 
       - name: Build firmware
         if: inputs.operation == 'build'
