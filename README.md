@@ -1,6 +1,6 @@
-# Redmi AX6000 (ubootmod) ImmortalWrt 24.10 云编译固件
+# Redmi AX6000 (ubootmod) ImmortalWrt 25.12 云编译固件
 
-基于 [chasey-dev/immortalwrt-mt798x-rebase](https://github.com/chasey-dev/immortalwrt-mt798x-rebase)（`rework-24.10` 分支），面向红米 AX6000（`ubootmod` 110MB 大分区，MT7986A 平台）的**高稳定家庭主路由**云编译固件仓库。
+基于 [chasey-dev/immortalwrt-mt798x-rebase](https://github.com/chasey-dev/immortalwrt-mt798x-rebase)（`25.12` 分支），面向红米 AX6000（`ubootmod` 110MB 大分区，MT7986A 平台）的**高稳定家庭主路由**云编译固件仓库。
 
 > [!WARNING]
 > **刷机前务必备份原厂分区**：首次刷入 `ubootmod` 分区表前，请通过 SSH 完整导出原厂 `BL2`、`FIP`、`Factory`（无线射频校准数据）分区并离线保存。
