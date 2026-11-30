@@ -13,9 +13,9 @@ on:
         type: boolean
         default: true
       source_branch:
-        description: "chasey-dev/immortalwrt-mt798x-rebase 分支"
+        description: "immortalwrt/immortalwrt 分支"
         type: string
-        default: rework-24.10
+        default: openwrt-25.12
 
 permissions:
   contents: read
@@ -54,10 +54,10 @@ jobs:
           sudo install -d -o "$USER" -g "$(id -gn)" "$BUILD_DIR"
           df -h / /mnt
 
-      - name: Clone chasey-dev/immortalwrt-mt798x-rebase
+      - name: Clone immortalwrt/immortalwrt
         run: |
           git clone --depth=1 -b "${{ inputs.source_branch }}" \
-            https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git "$BUILD_DIR"
+            https://github.com/immortalwrt/immortalwrt.git "$BUILD_DIR"
           git -C "$BUILD_DIR" rev-parse --short HEAD > "$BUILD_DIR/source-commit.txt"
           echo "Source commit: $(cat "$BUILD_DIR/source-commit.txt")"
 
@@ -192,7 +192,7 @@ jobs:
           TAG="ax6000-ubootmod-$(date +%Y%m%d)-r${{ github.run_number }}"
           gh release create "$TAG" firmware/* \
             --title "Redmi AX6000 (ubootmod) ImmortalWrt ${TAG}" \
-            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Theme: Argon | Pre-bundled: AtomDNS (jasonxtt/atomdns Rust arm64 musl + WebUI) in /usr/bin/atomdns"
+            --notes "Source: immortalwrt/immortalwrt (${{ inputs.source_branch }}) | Theme: Argon | Pre-bundled: AtomDNS (jasonxtt/atomdns Rust arm64 musl + WebUI) in /usr/bin/atomdns"
 
           # Delete all older releases and their tags so Releases keeps only the latest build
           for old_tag in $(gh release list --limit 100 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName"); do
