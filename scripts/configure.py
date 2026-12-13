@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate .config for Xiaomi Redmi Router AX6000 (ubootmod) from chasey-dev defconfig + config.seed."""
+"""Generate .config for Xiaomi Redmi Router AX6000 (mtkuboot 110M NMBM layout) from chasey-dev defconfig + config.seed."""
 from pathlib import Path
 import sys
 
@@ -21,8 +21,13 @@ def main() -> None:
         "CONFIG_TARGET_MULTI_PROFILE",
         "CONFIG_TARGET_PER_DEVICE_ROOTFS",
         "CONFIG_TARGET_DEVICE_",
+        "CONFIG_TARGET_mediatek",
         "CONFIG_PACKAGE_dnsmasq=",
         "CONFIG_PACKAGE_miniupnpd=",
+        "CONFIG_PACKAGE_tcpdump=",
+        "CONFIG_PACKAGE_atomdns",
+        "CONFIG_PACKAGE_adguardhome",
+        "CONFIG_PACKAGE_luci-app-adguardhome",
         "CONFIG_PACKAGE_luci-app-passwall",
         "CONFIG_PACKAGE_luci-app-ssr-plus",
         "CONFIG_PACKAGE_luci-app-vssr",
@@ -44,7 +49,12 @@ def main() -> None:
         kept_lines.append(line)
 
     seed_lines = seed_path.read_text(encoding="utf-8").splitlines()
-    combined = "\n".join(kept_lines) + "\n\n# === Custom AX6000 ubootmod seed ===\n" + "\n".join(seed_lines) + "\n"
+    combined = (
+        "\n".join(kept_lines)
+        + "\n\n# === Custom AX6000 mtkuboot seed ===\n"
+        + "\n".join(seed_lines)
+        + "\n"
+    )
     out_cfg.write_text(combined, encoding="utf-8")
     print(f"[configure] Wrote {out_cfg} ({len(kept_lines)} base lines + {len(seed_lines)} seed lines)")
 

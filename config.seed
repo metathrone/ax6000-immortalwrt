@@ -1,7 +1,8 @@
-# Target: Xiaomi Redmi Router AX6000 (ubootmod layout)
+# Target: Xiaomi Redmi Router AX6000 (MTK U-Boot / bl-mt798x-dhcpd 110M large-partition layout + NMBM)
 CONFIG_TARGET_mediatek=y
 CONFIG_TARGET_mediatek_filogic=y
-CONFIG_TARGET_mediatek_filogic_DEVICE_xiaomi_redmi-router-ax6000-ubootmod=y
+CONFIG_TARGET_mediatek_filogic_DEVICE_xiaomi_redmi-router-ax6000-mtkuboot=y
+# CONFIG_TARGET_mediatek_filogic_DEVICE_xiaomi_redmi-router-ax6000-ubootmod is not set
 
 # Replace dnsmasq with dnsmasq-full
 # CONFIG_PACKAGE_dnsmasq is not set
@@ -27,7 +28,9 @@ CONFIG_PACKAGE_kmod-ipt-ipset=y
 CONFIG_PACKAGE_iptables-nft=y
 CONFIG_PACKAGE_ip6tables-nft=y
 
-# DNS: AdGuardHome (AtomDNS Rust binary + WebUI + procd service pre-bundled via files/)
+# DNS: Built-in atomdns-openwrt (static Rust binary + WebUI :9099 + LuCI + dnsctl takeover)
+# AdGuardHome uses official 25.12 feed (disabled by default in /etc/config/adguardhome)
+CONFIG_PACKAGE_atomdns=y
 CONFIG_PACKAGE_adguardhome=y
 CONFIG_PACKAGE_luci-app-adguardhome=y
 
@@ -45,12 +48,19 @@ CONFIG_PACKAGE_qrencode=y
 # DDNS
 CONFIG_PACKAGE_luci-app-ddns-go=y
 
+# Flash bad-block check/verification & U-Boot env compatibility (NMBM + UBI scrubbing + NAND tests)
+CONFIG_PACKAGE_ubi-utils=y
+CONFIG_PACKAGE_nand-utils=y
+CONFIG_PACKAGE_kmod-mtdtests=y
+CONFIG_PACKAGE_uboot-envtools=y
+
 # Networking & Ops utilities
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_ca-bundle=y
 CONFIG_PACKAGE_ca-certificates=y
 CONFIG_PACKAGE_ip-full=y
 CONFIG_PACKAGE_openssh-sftp-server=y
+# CONFIG_PACKAGE_tcpdump is not set
 CONFIG_PACKAGE_tcpdump-mini=y
 CONFIG_PACKAGE_kmod-br-netfilter=y
 

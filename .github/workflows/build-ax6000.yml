@@ -1,15 +1,15 @@
-name: Build ImmortalWrt AX6000 (ubootmod)
+name: Build ImmortalWrt AX6000 (mtkuboot 110M)
 
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "build = 完整编译固件；configure = 仅检查依赖、.config 与预置二进制，不编译"
+        description: "build = 完整编译固件；configure = 仅检查依赖、.config 与内置 atomdns-openwrt，不编译"
         type: choice
         options: [build, configure]
         default: build
       publish_release:
-        description: "编译成功后发布到 GitHub Releases"
+        description: "编译成功后发布到 GitHub Releases（仅保留最新一版）"
         type: boolean
         default: true
       source_branch:
@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 350
     steps:
       - name: Checkout build recipe
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Prepare hosted runner
         run: |
@@ -59,71 +59,64 @@ jobs:
           git clone --depth=1 -b "${{ inputs.source_branch }}" \
             https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git "$BUILD_DIR"
           git -C "$BUILD_DIR" rev-parse --short HEAD > "$BUILD_DIR/source-commit.txt"
-          echo "Source commit: $(cat "$BUILD_DIR/source-commit.txt")"
+          git -C "$BUILD_DIR" log -1 --format="%h %cs %s" > "$BUILD_DIR/source-head.txt"
+          echo "Source commit: $(cat "$BUILD_DIR/source-head.txt")"
 
-      - name: Update feeds and add extra LuCI packages
+      - name: Update feeds and install packages
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           set -euo pipefail
           ./scripts/feeds update -a 2>&1 | tee feeds-update.log
-
-          mkdir -p package/extra
-          git clone --depth=1 https://github.com/kongfl888/luci-app-adguardhome.git package/extra/luci-app-adguardhome
-
           ./scripts/feeds install -a 2>&1 | tee feeds-install.log
 
-      - name: Pre-bundle jasonxtt/atomdns (Rust arm64 musl + WebUI + procd init) into files/
+      - name: Integrate LianXia233/atomdns-openwrt built-in package
         working-directory: ${{ env.BUILD_DIR }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cp -rv "$GITHUB_WORKSPACE/files/." files/
-          chmod 755 files/etc/init.d/atomdns
+          ATOMDNS_TAG=$(gh api repos/LianXia233/atomdns-openwrt/releases/latest --jq '.tag_name')
+          ATOMDNS_VER="${ATOMDNS_TAG#v}"
+          ARCH="aarch64_cortex-a53"
+          TAR_NAME="atomdns-openwrt-${ATOMDNS_VER}-${ARCH}.tar.gz"
+          TAR_URL=$(gh api repos/LianXia233/atomdns-openwrt/releases/latest --jq ".assets[] | select(.name == \"${TAR_NAME}\") | .browser_download_url")
+          SUMS_URL=$(gh api repos/LianXia233/atomdns-openwrt/releases/latest --jq '.assets[] | select(.name == "SOURCE_SHA256SUMS") | .browser_download_url')
 
-          REL_JSON=$(gh api repos/jasonxtt/atomdns/releases/latest)
-          TAG=$(echo "$REL_JSON" | jq -r '.tag_name')
-          ARM64_URL=$(echo "$REL_JSON" | jq -r '.assets[] | select(.name == "atomdns-linux-arm64.tar.gz") | .browser_download_url')
-          AMD64_URL=$(echo "$REL_JSON" | jq -r '.assets[] | select(.name == "atomdns-linux-amd64-musl.tar.gz") | .browser_download_url')
-          WEBUI_URL=$(echo "$REL_JSON" | jq -r '.assets[] | select(.name == "atomdns-webui.tar.gz") | .browser_download_url')
+          test -n "$ATOMDNS_TAG" && test "$ATOMDNS_TAG" != "null"
+          test -n "$TAR_URL" && test "$TAR_URL" != "null"
+          test -n "$SUMS_URL" && test "$SUMS_URL" != "null"
 
-          echo "Downloading AtomDNS ${TAG}: ${ARM64_URL}"
-          mkdir -p /tmp/atomdns /tmp/atomdns-amd64 files/usr/bin files/etc/atomdns/ui/main files/etc/atomdns/rule files/etc/atomdns/cache
-          curl -fsSL "$ARM64_URL" -o /tmp/atomdns/atomdns-arm64.tar.gz
-          tar -xzf /tmp/atomdns/atomdns-arm64.tar.gz -C /tmp/atomdns
-          BIN_PATH=$(find /tmp/atomdns -type f -name "atomdns" | head -n 1)
-          test -n "$BIN_PATH"
-          cp "$BIN_PATH" files/usr/bin/atomdns
-          chmod 755 files/usr/bin/atomdns
+          mkdir -p package/atomdns dl
+          curl -fsSL "https://raw.githubusercontent.com/LianXia233/atomdns-openwrt/${ATOMDNS_TAG}/Makefile" -o package/atomdns/Makefile
+          curl -fsSL "$SUMS_URL" -o dl/SOURCE_SHA256SUMS
+          cp dl/SOURCE_SHA256SUMS package/atomdns/SOURCE_SHA256SUMS
+          curl -fsSL "$TAR_URL" -o "dl/${TAR_NAME}"
 
-          if [ -n "$WEBUI_URL" ] && [ "$WEBUI_URL" != "null" ]; then
-            echo "Downloading AtomDNS WebUI: ${WEBUI_URL}"
-            curl -fsSL "$WEBUI_URL" -o /tmp/atomdns/webui.tar.gz
-            tar -xzf /tmp/atomdns/webui.tar.gz -C files/etc/atomdns/ui/main
+          (cd dl && grep " ${TAR_NAME}\$" SOURCE_SHA256SUMS | sha256sum -c -)
+          ATOMDNS_SHA=$(awk -v f="$TAR_NAME" '$2 == f { print $1; exit }' dl/SOURCE_SHA256SUMS)
+          test -n "$ATOMDNS_SHA"
+
+          # Align Makefile version and hash explicitly with fetched latest release
+          sed -i "s/^PKG_VERSION?=.*/PKG_VERSION?=${ATOMDNS_VER}/" package/atomdns/Makefile
+          sed -i "s/^PKG_HASH\.aarch64_cortex-a53:=.*/PKG_HASH.aarch64_cortex-a53:=${ATOMDNS_SHA}/" package/atomdns/Makefile
+
+          if [ -d "$GITHUB_WORKSPACE/files" ]; then
+            cp -rv "$GITHUB_WORKSPACE/files/." files/
           fi
 
-          # Verify host amd64 binary smoke test (--version)
-          curl -fsSL "$AMD64_URL" -o /tmp/atomdns-amd64/atomdns-amd64.tar.gz
-          tar -xzf /tmp/atomdns-amd64/atomdns-amd64.tar.gz -C /tmp/atomdns-amd64
-          HOST_BIN=$(find /tmp/atomdns-amd64 -type f -name "atomdns" | head -n 1)
-          chmod 755 "$HOST_BIN"
-          "$HOST_BIN" version
+          echo "${ATOMDNS_TAG}" > atomdns-version.txt
+          echo "Integrated atomdns-openwrt ${ATOMDNS_TAG} (${TAR_NAME}, sha256=${ATOMDNS_SHA})"
 
-          file files/usr/bin/atomdns
-          ls -lh files/usr/bin/atomdns
-          echo "$TAG" > atomdns-version.txt
-
-      - name: Generate and verify .config
+      - name: Configure and verify .config, 110M mtkuboot layout & NMBM bad-block checks
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           set -euo pipefail
+          rm -rf tmp
           python3 "$GITHUB_WORKSPACE/scripts/configure.py" "$BUILD_DIR" "$GITHUB_WORKSPACE/config.seed"
           make defconfig 2>&1 | tee defconfig.log
-          python3 "$GITHUB_WORKSPACE/scripts/verify_config.py" "$GITHUB_WORKSPACE/config.seed" .config
-          ./scripts/diffconfig.sh > config.buildinfo
+          python3 "$GITHUB_WORKSPACE/scripts/verify_config.py" "$GITHUB_WORKSPACE/config.seed" .config "$BUILD_DIR"
 
-      - name: Download sources
-        if: inputs.operation == 'build'
+      - name: Download packages
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           set -euo pipefail
@@ -142,23 +135,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/firmware"
-          cp -v "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-ubootmod* "$GITHUB_WORKSPACE/firmware/"
+          cp -v "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-mtkuboot* "$GITHUB_WORKSPACE/firmware/"
           cp -v "$BUILD_DIR/config.buildinfo" "$GITHUB_WORKSPACE/firmware/"
           (cd "$GITHUB_WORKSPACE/firmware" && sha256sum * > sha256sums.txt)
           ls -lh "$GITHUB_WORKSPACE/firmware"
 
       - name: Upload firmware artifact
         if: success() && inputs.operation == 'build'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: immortalwrt-ax6000-ubootmod-${{ github.run_number }}-${{ github.run_attempt }}
+          name: immortalwrt-ax6000-mtkuboot-${{ github.run_number }}-${{ github.run_attempt }}
           path: firmware/
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ax6000-diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
@@ -166,6 +159,7 @@ jobs:
             /mnt/immortalwrt-ax6000/.config
             /mnt/immortalwrt-ax6000/config.buildinfo
             /mnt/immortalwrt-ax6000/source-commit.txt
+            /mnt/immortalwrt-ax6000/source-head.txt
             /mnt/immortalwrt-ax6000/atomdns-version.txt
           if-no-files-found: warn
           retention-days: 14
@@ -179,9 +173,9 @@ jobs:
       contents: write
     steps:
       - name: Download firmware artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: immortalwrt-ax6000-ubootmod-${{ github.run_number }}-${{ github.run_attempt }}
+          name: immortalwrt-ax6000-mtkuboot-${{ github.run_number }}-${{ github.run_attempt }}
           path: firmware/
 
       - name: Create GitHub Release (keep latest only)
@@ -189,10 +183,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="ax6000-ubootmod-$(date +%Y%m%d)-r${{ github.run_number }}"
+          TAG="ax6000-mtkuboot-$(date +%Y%m%d)-r${{ github.run_number }}"
           gh release create "$TAG" firmware/* \
-            --title "Redmi AX6000 (ubootmod) ImmortalWrt ${TAG}" \
-            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Theme: Argon | Pre-bundled: AtomDNS (jasonxtt/atomdns Rust arm64 musl + WebUI) in /usr/bin/atomdns"
+            --title "Redmi AX6000 (mtkuboot 110M) ImmortalWrt ${TAG}" \
+            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Layout: mtkuboot 110M + NMBM bad-block check (bl-mt798x-dhcpd compatible) | Built-in: LianXia233/atomdns-openwrt, AdGuardHome, mwan3, Argon, UPnP, WireGuard, ddns-go, ubi-utils(ubihealthd), nand-utils"
 
           # Delete all older releases and their tags so Releases keeps only the latest build
           for old_tag in $(gh release list --limit 100 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName"); do
