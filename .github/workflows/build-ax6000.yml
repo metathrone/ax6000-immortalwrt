@@ -135,7 +135,16 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/firmware"
           cp -v "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-mtkuboot* "$GITHUB_WORKSPACE/firmware/"
-          cp -v "$BUILD_DIR/config.buildinfo" "$GITHUB_WORKSPACE/firmware/"
+          if [ -f "$BUILD_DIR/bin/targets/mediatek/filogic/config.buildinfo" ]; then
+            cp -v "$BUILD_DIR/bin/targets/mediatek/filogic/config.buildinfo" "$GITHUB_WORKSPACE/firmware/"
+          elif [ -f "$BUILD_DIR/config.buildinfo" ]; then
+            cp -v "$BUILD_DIR/config.buildinfo" "$GITHUB_WORKSPACE/firmware/"
+          else
+            cp -v "$BUILD_DIR/.config" "$GITHUB_WORKSPACE/firmware/build.config"
+          fi
+          for meta in atomdns-version.txt source-commit.txt source-head.txt; do
+            [ -f "$BUILD_DIR/$meta" ] && cp -v "$BUILD_DIR/$meta" "$GITHUB_WORKSPACE/firmware/"
+          done
           (cd "$GITHUB_WORKSPACE/firmware" && sha256sum * > sha256sums.txt)
           ls -lh "$GITHUB_WORKSPACE/firmware"
 
