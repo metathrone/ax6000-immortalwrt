@@ -1,5 +1,4 @@
-name: Build ImmortalWrt AX6000 (mtkuboot 110M)
-
+name: Build ImmortalWrt AX6000
 on:
   workflow_dispatch:
     inputs:
