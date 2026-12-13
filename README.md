@@ -13,7 +13,7 @@
 | **目标机型 Profile** | `xiaomi_redmi-router-ax6000-mtkuboot`（单机型精简构建） |
 | **无线与硬件加速** | MediaTek 闭源 `mt_wifi`（`kmod-mt_wifi`）+ `kmod-mediatek_hnat`（HWNAT）+ `kmod-warp`（WED 硬件卸载）+ `luci-app-mtwifi-cfg` |
 | **基础配置种子** | 继承上游 [`defconfig/mt7986-ax6000.config`](https://github.com/chasey-dev/immortalwrt-mt798x-rebase/blob/25.12/defconfig/mt7986-ax6000.config) 后叠加本仓库 [`config.seed`](./config.seed) |
-| **默认主题与语言** | `luci-theme-argon` + `luci-app-argon-config` + `luci-ssl` + 简体中文（`zh-cn`） |
+| **默认主题与语言** | `luci-theme-argon`（25.12 已内置集成 `argon-config`）+ `luci-ssl` + 简体中文（`zh-cn`） |
 
 ---
 
