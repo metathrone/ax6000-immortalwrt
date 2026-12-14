@@ -193,10 +193,11 @@ jobs:
           set -euo pipefail
           TAG="ax6000-mtkuboot-$(date +%Y%m%d)-r${{ github.run_number }}"
           gh release create "$TAG" firmware/* \
+            --repo "${{ github.repository }}" \
             --title "Redmi AX6000 (mtkuboot 110M) ImmortalWrt ${TAG}" \
             --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Layout: mtkuboot 110M + NMBM bad-block check (bl-mt798x-dhcpd compatible) | Built-in: LianXia233/atomdns-openwrt, AdGuardHome, mwan3, Argon, UPnP, WireGuard, ddns-go, ubi-utils(ubihealthd), nand-utils"
 
           # Delete all older releases and their tags so Releases keeps only the latest build
-          for old_tag in $(gh release list --limit 100 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName"); do
-            gh release delete "$old_tag" --yes --cleanup-tag || true
+          for old_tag in $(gh release list --repo "${{ github.repository }}" --limit 100 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName"); do
+            gh release delete "$old_tag" --repo "${{ github.repository }}" --yes --cleanup-tag || true
           done
