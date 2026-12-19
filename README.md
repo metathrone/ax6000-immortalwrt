@@ -81,7 +81,8 @@ mtdinfo -a
 
 | 组件 | 说明 |
 | --- | --- |
-| **WireGuard VPN** | `luci-proto-wireguard` + `wireguard-tools` + `kmod-wireguard` + `qrencode`（支持二维码配置） |
+| **WireGuard VPN** | `luci-proto-wireguard` + `wireguard-tools` + `kmod-wireguard` + `qrencode`（带外应急通道，支持二维码配置） |
+| **Tailscale（Headscale 接入）** | `tailscale` + `kmod-tun`（`fw_mode=nftables`，支持局域网免装客户端访问 Tailnet 与子网路由） |
 | **UPnP（游戏主机联机）** | `luci-app-upnp` + `miniupnpd-nftables`（适配 `fw4` nftables） |
 | **DDNS** | `luci-app-ddns-go` |
 | **MTK 专属 LuCI 工具** | `luci-app-mtwifi-cfg`、`luci-app-turboacc-mtk`（HWNAT）、`luci-app-eqos-mtk`、`uboot-envtools` |
