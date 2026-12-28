@@ -42,6 +42,10 @@ jobs:
       ver_mwan3: ${{ steps.collect.outputs.ver_mwan3 }}
       ver_atomdns: ${{ steps.collect.outputs.ver_atomdns }}
       ver_tailscale: ${{ steps.collect.outputs.ver_tailscale }}
+      sha_factory: ${{ steps.collect.outputs.sha_factory }}
+      sha_sysupgrade: ${{ steps.collect.outputs.sha_sysupgrade }}
+      file_factory: ${{ steps.collect.outputs.file_factory }}
+      file_sysupgrade: ${{ steps.collect.outputs.file_sysupgrade }}
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v7
@@ -72,25 +76,26 @@ jobs:
           ./scripts/feeds update -a 2>&1 | tee feeds-update.log
           ./scripts/feeds install -a 2>&1 | tee feeds-install.log
 
-      - name: Integrate LianXia233/atomdns-openwrt built-in package
+      - name: Integrate metathrone/atomdns-openwrt built-in package
         working-directory: ${{ env.BUILD_DIR }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ATOMDNS_TAG=$(gh api repos/LianXia233/atomdns-openwrt/releases/latest --jq '.tag_name')
+          ATOMDNS_REPO="metathrone/atomdns-openwrt"
+          ATOMDNS_TAG=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq '.tag_name')
           ATOMDNS_VER="${ATOMDNS_TAG#v}"
           ARCH="aarch64_cortex-a53"
           TAR_NAME="atomdns-openwrt-${ATOMDNS_VER}-${ARCH}.tar.gz"
-          TAR_URL=$(gh api repos/LianXia233/atomdns-openwrt/releases/latest --jq ".assets[] | select(.name == \"${TAR_NAME}\") | .browser_download_url")
-          SUMS_URL=$(gh api repos/LianXia233/atomdns-openwrt/releases/latest --jq '.assets[] | select(.name == "SOURCE_SHA256SUMS") | .browser_download_url')
+          TAR_URL=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq ".assets[] | select(.name == \"${TAR_NAME}\") | .browser_download_url")
+          SUMS_URL=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq '.assets[] | select(.name == "SOURCE_SHA256SUMS") | .browser_download_url')
 
           test -n "$ATOMDNS_TAG" && test "$ATOMDNS_TAG" != "null"
           test -n "$TAR_URL" && test "$TAR_URL" != "null"
           test -n "$SUMS_URL" && test "$SUMS_URL" != "null"
 
           mkdir -p package/atomdns dl
-          curl -fsSL "https://raw.githubusercontent.com/LianXia233/atomdns-openwrt/${ATOMDNS_TAG}/Makefile" -o package/atomdns/Makefile
+          curl -fsSL "https://raw.githubusercontent.com/${ATOMDNS_REPO}/${ATOMDNS_TAG}/Makefile" -o package/atomdns/Makefile
           curl -fsSL "$SUMS_URL" -o dl/SOURCE_SHA256SUMS
           cp dl/SOURCE_SHA256SUMS package/atomdns/SOURCE_SHA256SUMS
           curl -fsSL "$TAR_URL" -o "dl/${TAR_NAME}"
@@ -139,12 +144,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/firmware"
-          cp -v "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-mtkuboot*.bin "$GITHUB_WORKSPACE/firmware/"
-          (cd "$GITHUB_WORKSPACE/firmware" && sha256sum *.bin > sha256sums.txt)
-          ls -lh "$GITHUB_WORKSPACE/firmware"
-          cat "$GITHUB_WORKSPACE/firmware/sha256sums.txt"
+          TARGET_DIR="$BUILD_DIR/bin/targets/mediatek/filogic"
+          FACTORY_BIN=$(ls "$TARGET_DIR"/*redmi-router-ax6000-mtkuboot-squashfs-factory.bin | head -n1)
+          SYSUPGRADE_BIN=$(ls "$TARGET_DIR"/*redmi-router-ax6000-mtkuboot-squashfs-sysupgrade.bin | head -n1)
+          test -f "$FACTORY_BIN" && test -f "$SYSUPGRADE_BIN"
 
-          MANIFEST=$(ls "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-mtkuboot*.manifest 2>/dev/null | head -n1 || true)
+          cp -v "$FACTORY_BIN" "$SYSUPGRADE_BIN" "$GITHUB_WORKSPACE/firmware/"
+          FILE_FACTORY=$(basename "$FACTORY_BIN")
+          FILE_SYSUPGRADE=$(basename "$SYSUPGRADE_BIN")
+          SHA_FACTORY=$(sha256sum "$GITHUB_WORKSPACE/firmware/$FILE_FACTORY" | awk '{print $1}')
+          SHA_SYSUPGRADE=$(sha256sum "$GITHUB_WORKSPACE/firmware/$FILE_SYSUPGRADE" | awk '{print $1}')
+          ls -lh "$GITHUB_WORKSPACE/firmware"
+
+          MANIFEST=$(ls "$TARGET_DIR"/*redmi-router-ax6000-mtkuboot*.manifest 2>/dev/null | head -n1 || true)
           pkg_ver() {
             if [ -n "$MANIFEST" ] && [ -f "$MANIFEST" ]; then
               awk -F' - ' -v p="$1" '$1 == p { print $2; exit }' "$MANIFEST"
@@ -162,6 +174,10 @@ jobs:
             echo "ver_mwan3=${VER_MWAN3}"
             echo "ver_atomdns=${VER_ATOMDNS}"
             echo "ver_tailscale=${VER_TAILSCALE}"
+            echo "file_factory=${FILE_FACTORY}"
+            echo "file_sysupgrade=${FILE_SYSUPGRADE}"
+            echo "sha_factory=${SHA_FACTORY}"
+            echo "sha_sysupgrade=${SHA_SYSUPGRADE}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload firmware artifact
@@ -206,6 +222,10 @@ jobs:
           VER_MWAN3: ${{ needs.build.outputs.ver_mwan3 }}
           VER_ATOMDNS: ${{ needs.build.outputs.ver_atomdns }}
           VER_TAILSCALE: ${{ needs.build.outputs.ver_tailscale }}
+          FILE_FACTORY: ${{ needs.build.outputs.file_factory }}
+          FILE_SYSUPGRADE: ${{ needs.build.outputs.file_sysupgrade }}
+          SHA_FACTORY: ${{ needs.build.outputs.sha_factory }}
+          SHA_SYSUPGRADE: ${{ needs.build.outputs.sha_sysupgrade }}
         run: |
           set -euo pipefail
           STAMP="$(date +%Y%m%d)-r${{ github.run_number }}"
@@ -223,6 +243,12 @@ jobs:
           - **mwan3**: \`${VER_MWAN3}\`
           - **AtomDNS**: \`${VER_ATOMDNS}\`
           - **Tailscale**: \`${VER_TAILSCALE}\`
+
+          ### SHA256 校验
+          - \`${FILE_FACTORY}\`
+            \`${SHA_FACTORY}\`
+          - \`${FILE_SYSUPGRADE}\`
+            \`${SHA_SYSUPGRADE}\`
           EOF
 
           gh release create "$TAG" firmware/* \

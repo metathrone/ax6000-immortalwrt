@@ -72,7 +72,7 @@ mtdinfo -a
 
 | 组件 | 来源 / 配置 | 说明 |
 | --- | --- | --- |
-| **AtomDNS（内置编译）** | [`LianXia233/atomdns-openwrt`](https://github.com/LianXia233/atomdns-openwrt) (`CONFIG_PACKAGE_atomdns=y`) | CI 自动拉取最新 Release 静态 Rust 二进制、默认分流配置/规则、`atomdns-dnsctl`/`atomdns-configctl`、LuCI 控制台（**服务 → AtomDNS 智能 DNS**）与原生 WebUI；默认监听 `:5335`（`realip` 模式，开机自动通过 `dnsmasq` 接管 LAN DNS 并带 30s 保活防掉线，WebUI 端口 `9099`） |
+| **AtomDNS（内置编译）** | [`metathrone/atomdns-openwrt`](https://github.com/metathrone/atomdns-openwrt) (`CONFIG_PACKAGE_atomdns=y`) | CI 自动拉取最新 Release 静态 Rust 二进制、默认分流配置/规则、`atomdns-dnsctl`/`atomdns-configctl`、LuCI 控制台（**服务 → AtomDNS 智能 DNS**）与原生 WebUI；默认监听 `:5335`（`realip` 模式，开机自动通过 `dnsmasq` 接管 LAN DNS 并带 30s 保活防掉线，WebUI 端口 `9099`） |
 | **AdGuardHome** | ImmortalWrt 25.12 官方源（`adguardhome` + `luci-app-adguardhome`） | 预置备用；默认处于 `enabled='0'` 关闭状态，不与 AtomDNS 冲突 |
 | **dnsmasq-full** | `dnsmasq-full` (`ipset` + `nftset`) | 替代标准版 `dnsmasq`，支持完整分流集与本地 DHCP 解析 |
 | **多线策略路由** | `mwan3` + `luci-app-mwan3` + `ipset` + `iptables-nft` | 双 WAN 负载均衡 / 故障切换及分流兼容 |
@@ -105,8 +105,7 @@ mtdinfo -a
   - `source_branch`：默认 `"25.12"`（对应 `chasey-dev/immortalwrt-mt798x-rebase`）。
 - **主要构建产物**：
   - `*-xiaomi_redmi-router-ax6000-mtkuboot-squashfs-factory.bin`（U-Boot WebUI / TFTP 首次刷入 `110m` 布局）
-  - `*-xiaomi_redmi-router-ax6000-mtkuboot-squashfs-sysupgrade.bin`（同布局下 LuCI 系统升级）
-  - `sha256sums.txt`（仅包含固件 `.bin` 校验和；`atomdns` 等内置插件版本直接写入 Release 说明页）
+  - `*-xiaomi_redmi-router-ax6000-mtkuboot-squashfs-sysupgrade.bin`（同布局下 LuCI 系统升级；各固件 SHA256 与内置插件版本直接写在 Release 说明页，不额外上传 `sha256sums.txt` / `initramfs` / `.manifest`）
 
 ### 本地校验脚本
 
