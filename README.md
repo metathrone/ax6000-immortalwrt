@@ -74,8 +74,9 @@ mtdinfo -a
 | --- | --- | --- |
 | **AtomDNS（内置编译）** | [`metathrone/atomdns-openwrt`](https://github.com/metathrone/atomdns-openwrt) (`CONFIG_PACKAGE_atomdns=y`) | CI 自动拉取最新 Release 静态 Rust 二进制、默认分流配置/规则、`atomdns-dnsctl`/`atomdns-configctl`、LuCI 控制台（**服务 → AtomDNS 智能 DNS**）与原生 WebUI；默认监听 `:5335`（`realip` 模式，开机自动通过 `dnsmasq` 接管 LAN DNS 并带 30s 保活防掉线，WebUI 端口 `9099`） |
 | **AdGuardHome** | ImmortalWrt 25.12 官方源（`adguardhome` + `luci-app-adguardhome`） | 预置备用；默认处于 `enabled='0'` 关闭状态，不与 AtomDNS 冲突 |
-| **dnsmasq-full** | `dnsmasq-full` (`ipset` + `nftset`) | 替代标准版 `dnsmasq`，支持完整分流集与本地 DHCP 解析 |
-| **多线策略路由** | `mwan3` + `luci-app-mwan3` + `ipset` + `iptables-nft` | 双 WAN 负载均衡 / 故障切换及分流兼容 |
+| **dnsmasq-full** | `dnsmasq-full` (纯 `nftset`，关闭旧版 `ipset`) | 替代标准版 `dnsmasq`，原生对接 `fw4` / `mwan3-nft` 与多线路 `confdir` 解析 |
+| **多线策略路由（纯 nftables）** | [`dl12345/mwan3`](https://github.com/dl12345/mwan3) + [`dl12345/luci-app-mwan3`](https://github.com/dl12345/luci-app-mwan3) (`3.6.x`) | 替换上游 `2.12.x` `iptables` 旧版，独立运行于原生 `table inet mwan3` + `ucode` `rtmon`，与 `fw4` 及 MTK HWNAT 零冲突 |
+| **运营商分流与多线路 DNS** | [`jihebube/openwrt-isp-split`](https://github.com/jihebube/openwrt-isp-split) (`isp-split` + `luci-app-isp-split` + `socat`) | 主源 `china-operator-ip` + 校验源 `ispip.clang.cn` 双源漂移校验、互斥 `nftables` 区间集自动维护、多线路 DNS / 域名钉线与双 STUN 线路体检（LuCI：**网络 → 运营商分流**） |
 
 ### 远程访问、DDNS 与日常运维
 
@@ -90,7 +91,7 @@ mtdinfo -a
 
 ### 明确排除的重型 / 冲突包
 
-已在 [`config.seed`](./config.seed) 中显式禁用以下软件包以保持轻量稳定：`mosdns` / `luci-app-mosdns`、`docker` / `dockerd` / `luci-app-dockerman`、`samba4-server` / `luci-app-samba4`、`luci-app-passwall` / `passwall2`、`luci-app-openclash`、`luci-app-homeproxy`、`luci-app-ssr-plus`、`dae` / `luci-app-dae`、`tcpdump`（改用 `tcpdump-mini`）。
+已在 [`config.seed`](./config.seed) 中显式禁用以下软件包以保持轻量稳定并与 `fw4` / `mwan3-nft` 纯 `nftables` 栈对齐：`ipset`、`kmod-ipt-ipset`、`iptables-nft`、`ip6tables-nft`、`dnsmasq_full_ipset`、`nftables-nojson`（统一使用 `nftables-json`）、`mosdns` / `luci-app-mosdns`、`docker` / `dockerd` / `luci-app-dockerman`、`samba4-server` / `luci-app-samba4`、`luci-app-passwall` / `passwall2`、`luci-app-openclash`、`luci-app-homeproxy`、`luci-app-ssr-plus`、`dae` / `luci-app-dae`、`tcpdump`（改用 `tcpdump-mini`）。
 
 ---
 

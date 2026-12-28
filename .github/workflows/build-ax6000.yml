@@ -40,6 +40,7 @@ jobs:
       atomdns_tag: ${{ steps.collect.outputs.atomdns_tag }}
       ver_adguardhome: ${{ steps.collect.outputs.ver_adguardhome }}
       ver_mwan3: ${{ steps.collect.outputs.ver_mwan3 }}
+      ver_isp_split: ${{ steps.collect.outputs.ver_isp_split }}
       ver_atomdns: ${{ steps.collect.outputs.ver_atomdns }}
       ver_tailscale: ${{ steps.collect.outputs.ver_tailscale }}
       sha_factory: ${{ steps.collect.outputs.sha_factory }}
@@ -69,12 +70,47 @@ jobs:
             https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git "$BUILD_DIR"
           echo "Source commit: $(git -C "$BUILD_DIR" log -1 --format='%h %cs %s')"
 
-      - name: Update feeds and install packages
+      - name: Update feeds, replace mwan3 with nftables port & install packages
         working-directory: ${{ env.BUILD_DIR }}
         run: |
           set -euo pipefail
           ./scripts/feeds update -a 2>&1 | tee feeds-update.log
+
+          # Replace legacy iptables/ipset mwan3 (2.12.x) & luci-app-mwan3 with native nftables port (dl12345 3.6.x)
+          rm -rf feeds/packages/net/mwan3 feeds/luci/applications/luci-app-mwan3
+          git clone --depth=1 -b openwrt-25.12 https://github.com/dl12345/mwan3.git feeds/packages/net/mwan3
+          git clone --depth=1 -b openwrt-25.12 https://github.com/dl12345/luci-app-mwan3.git feeds/luci/applications/luci-app-mwan3
+          echo "mwan3-nft commit: $(git -C feeds/packages/net/mwan3 log -1 --format='%h %cs %s')"
+          echo "luci-app-mwan3-nft commit: $(git -C feeds/luci/applications/luci-app-mwan3 log -1 --format='%h %cs %s')"
+
+          # Rebuild feed indexes before installing so package metadata drops legacy iptables/ipset dependencies
+          ./scripts/feeds update -i 2>&1 | tee -a feeds-update.log
           ./scripts/feeds install -a 2>&1 | tee feeds-install.log
+
+      - name: Integrate jihebube/openwrt-isp-split built-in packages
+        working-directory: ${{ env.BUILD_DIR }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ISP_SPLIT_REPO="jihebube/openwrt-isp-split"
+          ISP_SPLIT_TAG=$(gh api "repos/${ISP_SPLIT_REPO}/releases/latest" --jq '.tag_name')
+          test -n "$ISP_SPLIT_TAG" && test "$ISP_SPLIT_TAG" != "null"
+
+          rm -rf /tmp/openwrt-isp-split package/isp-split package/luci-app-isp-split
+          git clone --depth=1 -b "$ISP_SPLIT_TAG" "https://github.com/${ISP_SPLIT_REPO}.git" /tmp/openwrt-isp-split
+
+          mkdir -p package/isp-split package/luci-app-isp-split
+          cp -r /tmp/openwrt-isp-split/Makefile \
+                /tmp/openwrt-isp-split/LICENSE \
+                /tmp/openwrt-isp-split/strip-linecheck.sh \
+                /tmp/openwrt-isp-split/files \
+                package/isp-split/
+          cp -r /tmp/openwrt-isp-split/luci-app-isp-split/. package/luci-app-isp-split/
+          cp -f /tmp/openwrt-isp-split/LICENSE package/luci-app-isp-split/LICENSE
+
+          echo "${ISP_SPLIT_TAG}" > isp-split-version.txt
+          echo "Integrated ${ISP_SPLIT_REPO} ${ISP_SPLIT_TAG}"
 
       - name: Integrate metathrone/atomdns-openwrt built-in package
         working-directory: ${{ env.BUILD_DIR }}
@@ -165,6 +201,7 @@ jobs:
           ATOMDNS_TAG=$(cat "$BUILD_DIR/atomdns-version.txt" 2>/dev/null || echo "unknown")
           VER_AGH=$(pkg_ver adguardhome); [ -n "$VER_AGH" ] || VER_AGH="unknown"
           VER_MWAN3=$(pkg_ver mwan3); [ -n "$VER_MWAN3" ] || VER_MWAN3="unknown"
+          VER_ISP_SPLIT=$(pkg_ver isp-split); [ -n "$VER_ISP_SPLIT" ] || VER_ISP_SPLIT="unknown"
           VER_ATOMDNS=$(pkg_ver atomdns); [ -n "$VER_ATOMDNS" ] || VER_ATOMDNS="unknown"
           VER_TAILSCALE=$(pkg_ver tailscale); [ -n "$VER_TAILSCALE" ] || VER_TAILSCALE="unknown"
 
@@ -172,6 +209,7 @@ jobs:
             echo "atomdns_tag=${ATOMDNS_TAG}"
             echo "ver_adguardhome=${VER_AGH}"
             echo "ver_mwan3=${VER_MWAN3}"
+            echo "ver_isp_split=${VER_ISP_SPLIT}"
             echo "ver_atomdns=${VER_ATOMDNS}"
             echo "ver_tailscale=${VER_TAILSCALE}"
             echo "file_factory=${FILE_FACTORY}"
@@ -220,6 +258,7 @@ jobs:
           ATOMDNS_TAG: ${{ needs.build.outputs.atomdns_tag }}
           VER_AGH: ${{ needs.build.outputs.ver_adguardhome }}
           VER_MWAN3: ${{ needs.build.outputs.ver_mwan3 }}
+          VER_ISP_SPLIT: ${{ needs.build.outputs.ver_isp_split }}
           VER_ATOMDNS: ${{ needs.build.outputs.ver_atomdns }}
           VER_TAILSCALE: ${{ needs.build.outputs.ver_tailscale }}
           FILE_FACTORY: ${{ needs.build.outputs.file_factory }}
@@ -240,7 +279,8 @@ jobs:
 
           ### Built-in 插件
           - **AdGuardHome**: \`${VER_AGH}\`
-          - **mwan3**: \`${VER_MWAN3}\`
+          - **mwan3 (nftables)**: \`${VER_MWAN3}\`
+          - **isp-split**: \`${VER_ISP_SPLIT}\`
           - **AtomDNS**: \`${VER_ATOMDNS}\`
           - **Tailscale**: \`${VER_TAILSCALE}\`
 

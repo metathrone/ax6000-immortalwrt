@@ -4,10 +4,10 @@ CONFIG_TARGET_mediatek_filogic=y
 CONFIG_TARGET_mediatek_filogic_DEVICE_xiaomi_redmi-router-ax6000-mtkuboot=y
 # CONFIG_TARGET_mediatek_filogic_DEVICE_xiaomi_redmi-router-ax6000-ubootmod is not set
 
-# Replace dnsmasq with dnsmasq-full
+# Replace dnsmasq with dnsmasq-full (pure nftset; disable legacy ipset/xt_set)
 # CONFIG_PACKAGE_dnsmasq is not set
 CONFIG_PACKAGE_dnsmasq-full=y
-CONFIG_PACKAGE_dnsmasq_full_ipset=y
+# CONFIG_PACKAGE_dnsmasq_full_ipset is not set
 CONFIG_PACKAGE_dnsmasq_full_nftset=y
 
 # LuCI base, Argon theme & Chinese translations
@@ -19,14 +19,22 @@ CONFIG_PACKAGE_luci-theme-argon=y
 # luci-app-argon-config is integrated directly inside luci-theme-argon (PKG_PROVIDES) on 25.12
 CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y
 
-# Dual-WAN policy routing (mwan3) & IPSet / nftables compat
+# Dual-WAN policy routing: pure nftables mwan3 (dl12345/mwan3 + dl12345/luci-app-mwan3)
+# + openwrt-isp-split (ISP-aware nftables interval sets, multi-line DNS & STUN linecheck)
 CONFIG_PACKAGE_mwan3=y
 CONFIG_PACKAGE_luci-app-mwan3=y
 CONFIG_PACKAGE_luci-i18n-mwan3-zh-cn=y
-CONFIG_PACKAGE_ipset=y
-CONFIG_PACKAGE_kmod-ipt-ipset=y
-CONFIG_PACKAGE_iptables-nft=y
-CONFIG_PACKAGE_ip6tables-nft=y
+CONFIG_PACKAGE_isp-split=y
+CONFIG_PACKAGE_luci-app-isp-split=y
+CONFIG_PACKAGE_nftables-json=y
+# CONFIG_PACKAGE_nftables-nojson is not set
+CONFIG_PACKAGE_socat=y
+
+# Strictly exclude legacy iptables / ipset modules that collide with fw4 & mwan3-nft
+# CONFIG_PACKAGE_ipset is not set
+# CONFIG_PACKAGE_kmod-ipt-ipset is not set
+# CONFIG_PACKAGE_iptables-nft is not set
+# CONFIG_PACKAGE_ip6tables-nft is not set
 
 # DNS: Built-in atomdns-openwrt (static Rust binary + WebUI :9099 + LuCI + dnsctl takeover)
 # AdGuardHome uses official 25.12 feed (disabled by default in /etc/config/adguardhome)

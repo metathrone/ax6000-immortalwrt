@@ -53,6 +53,38 @@ def verify_build_tree(build_dir: Path, errors: list[str]) -> None:
     if not atomdns_mk.is_file():
         errors.append(f"MISSING built-in atomdns package Makefile: {atomdns_mk}")
 
+    for pkg_rel in (
+        "package/isp-split/Makefile",
+        "package/isp-split/LICENSE",
+        "package/isp-split/strip-linecheck.sh",
+        "package/luci-app-isp-split/Makefile",
+        "package/luci-app-isp-split/LICENSE",
+        "package/luci-app-isp-split/strip-linecheck.sh",
+    ):
+        p = build_dir / pkg_rel
+        if not p.is_file():
+            errors.append(f"MISSING built-in isp-split file: {p}")
+
+    mwan3_sh = build_dir / "feeds/packages/net/mwan3/files/lib/mwan3/mwan3.sh"
+    mwan3_mk = build_dir / "feeds/packages/net/mwan3/Makefile"
+    luci_mwan3_ipset_js = (
+        build_dir / "feeds/luci/applications/luci-app-mwan3/htdocs/luci-static/resources/view/mwan3/network/ipset.js"
+    )
+    if not mwan3_sh.is_file():
+        errors.append(f"MISSING mwan3.sh: {mwan3_sh}")
+    elif "render_config_ipsets" not in mwan3_sh.read_text(encoding="utf-8"):
+        errors.append("LEGACY iptables mwan3 detected: render_config_ipsets missing in mwan3.sh (expected dl12345/mwan3 >= 3.6.0)")
+
+    if not mwan3_mk.is_file():
+        errors.append(f"MISSING mwan3 Makefile: {mwan3_mk}")
+    else:
+        mwan3_mk_txt = mwan3_mk.read_text(encoding="utf-8")
+        if "+ipset" in mwan3_mk_txt or "iptables" in mwan3_mk_txt:
+            errors.append("LEGACY iptables/ipset dependency found in feeds/packages/net/mwan3/Makefile")
+
+    if not luci_mwan3_ipset_js.is_file():
+        errors.append(f"MISSING nftables luci-app-mwan3 view (dl12345/luci-app-mwan3): {luci_mwan3_ipset_js}")
+
 
 def main() -> None:
     if len(sys.argv) not in (3, 4):
