@@ -106,7 +106,7 @@ mtdinfo -a
 - **主要构建产物**：
   - `*-xiaomi_redmi-router-ax6000-mtkuboot-squashfs-factory.bin`（U-Boot WebUI / TFTP 首次刷入 `110m` 布局）
   - `*-xiaomi_redmi-router-ax6000-mtkuboot-squashfs-sysupgrade.bin`（同布局下 LuCI 系统升级）
-  - `config.buildinfo` 与 `sha256sums.txt`
+  - `sha256sums.txt`（仅包含固件 `.bin` 校验和；`atomdns` 等内置插件版本直接写入 Release 说明页）
 
 ### 本地校验脚本
 

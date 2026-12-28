@@ -36,6 +36,12 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    outputs:
+      atomdns_tag: ${{ steps.collect.outputs.atomdns_tag }}
+      ver_adguardhome: ${{ steps.collect.outputs.ver_adguardhome }}
+      ver_mwan3: ${{ steps.collect.outputs.ver_mwan3 }}
+      ver_atomdns: ${{ steps.collect.outputs.ver_atomdns }}
+      ver_tailscale: ${{ steps.collect.outputs.ver_tailscale }}
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v7
@@ -57,9 +63,7 @@ jobs:
         run: |
           git clone --depth=1 -b "${{ inputs.source_branch }}" \
             https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git "$BUILD_DIR"
-          git -C "$BUILD_DIR" rev-parse --short HEAD > "$BUILD_DIR/source-commit.txt"
-          git -C "$BUILD_DIR" log -1 --format="%h %cs %s" > "$BUILD_DIR/source-head.txt"
-          echo "Source commit: $(cat "$BUILD_DIR/source-head.txt")"
+          echo "Source commit: $(git -C "$BUILD_DIR" log -1 --format='%h %cs %s')"
 
       - name: Update feeds and install packages
         working-directory: ${{ env.BUILD_DIR }}
@@ -130,23 +134,35 @@ jobs:
           make -j"$(nproc)" 2>&1 | tee build.log || make -j1 V=s 2>&1 | tee build-retry.log
 
       - name: Collect firmware images
+        id: collect
         if: inputs.operation == 'build'
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/firmware"
-          cp -v "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-mtkuboot* "$GITHUB_WORKSPACE/firmware/"
-          if [ -f "$BUILD_DIR/bin/targets/mediatek/filogic/config.buildinfo" ]; then
-            cp -v "$BUILD_DIR/bin/targets/mediatek/filogic/config.buildinfo" "$GITHUB_WORKSPACE/firmware/"
-          elif [ -f "$BUILD_DIR/config.buildinfo" ]; then
-            cp -v "$BUILD_DIR/config.buildinfo" "$GITHUB_WORKSPACE/firmware/"
-          else
-            cp -v "$BUILD_DIR/.config" "$GITHUB_WORKSPACE/firmware/build.config"
-          fi
-          for meta in atomdns-version.txt source-commit.txt source-head.txt; do
-            [ -f "$BUILD_DIR/$meta" ] && cp -v "$BUILD_DIR/$meta" "$GITHUB_WORKSPACE/firmware/"
-          done
-          (cd "$GITHUB_WORKSPACE/firmware" && sha256sum * > sha256sums.txt)
+          cp -v "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-mtkuboot*.bin "$GITHUB_WORKSPACE/firmware/"
+          (cd "$GITHUB_WORKSPACE/firmware" && sha256sum *.bin > sha256sums.txt)
           ls -lh "$GITHUB_WORKSPACE/firmware"
+          cat "$GITHUB_WORKSPACE/firmware/sha256sums.txt"
+
+          MANIFEST=$(ls "$BUILD_DIR"/bin/targets/mediatek/filogic/*redmi-router-ax6000-mtkuboot*.manifest 2>/dev/null | head -n1 || true)
+          pkg_ver() {
+            if [ -n "$MANIFEST" ] && [ -f "$MANIFEST" ]; then
+              awk -F' - ' -v p="$1" '$1 == p { print $2; exit }' "$MANIFEST"
+            fi
+          }
+          ATOMDNS_TAG=$(cat "$BUILD_DIR/atomdns-version.txt" 2>/dev/null || echo "unknown")
+          VER_AGH=$(pkg_ver adguardhome); [ -n "$VER_AGH" ] || VER_AGH="unknown"
+          VER_MWAN3=$(pkg_ver mwan3); [ -n "$VER_MWAN3" ] || VER_MWAN3="unknown"
+          VER_ATOMDNS=$(pkg_ver atomdns); [ -n "$VER_ATOMDNS" ] || VER_ATOMDNS="unknown"
+          VER_TAILSCALE=$(pkg_ver tailscale); [ -n "$VER_TAILSCALE" ] || VER_TAILSCALE="unknown"
+
+          {
+            echo "atomdns_tag=${ATOMDNS_TAG}"
+            echo "ver_adguardhome=${VER_AGH}"
+            echo "ver_mwan3=${VER_MWAN3}"
+            echo "ver_atomdns=${VER_ATOMDNS}"
+            echo "ver_tailscale=${VER_TAILSCALE}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload firmware artifact
         if: success() && inputs.operation == 'build'
@@ -165,10 +181,6 @@ jobs:
           path: |
             /mnt/immortalwrt-ax6000/*.log
             /mnt/immortalwrt-ax6000/.config
-            /mnt/immortalwrt-ax6000/config.buildinfo
-            /mnt/immortalwrt-ax6000/source-commit.txt
-            /mnt/immortalwrt-ax6000/source-head.txt
-            /mnt/immortalwrt-ax6000/atomdns-version.txt
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true
@@ -189,13 +201,34 @@ jobs:
       - name: Create GitHub Release (keep latest only)
         env:
           GH_TOKEN: ${{ github.token }}
+          ATOMDNS_TAG: ${{ needs.build.outputs.atomdns_tag }}
+          VER_AGH: ${{ needs.build.outputs.ver_adguardhome }}
+          VER_MWAN3: ${{ needs.build.outputs.ver_mwan3 }}
+          VER_ATOMDNS: ${{ needs.build.outputs.ver_atomdns }}
+          VER_TAILSCALE: ${{ needs.build.outputs.ver_tailscale }}
         run: |
           set -euo pipefail
-          TAG="ax6000-mtkuboot-$(date +%Y%m%d)-r${{ github.run_number }}"
+          STAMP="$(date +%Y%m%d)-r${{ github.run_number }}"
+          TAG="ax6000-mtkuboot-${STAMP}"
+          TITLE="Redmi AX6000 ImmortalWrt-${STAMP}"
+
+          cat <<EOF > /tmp/release-notes.md
+          ### 基本信息
+          - **Source**: \`chasey-dev/immortalwrt-mt798x-rebase\` (\`${{ inputs.source_branch }}\`)
+          - **Layout**: \`mtkuboot 110M\` + NMBM bad-block check (\`bl-mt798x-dhcpd\` compatible)
+          - **AtomDNS Version**: \`${ATOMDNS_TAG}\`
+
+          ### Built-in 插件
+          - **AdGuardHome**: \`${VER_AGH}\`
+          - **mwan3**: \`${VER_MWAN3}\`
+          - **AtomDNS**: \`${VER_ATOMDNS}\`
+          - **Tailscale**: \`${VER_TAILSCALE}\`
+          EOF
+
           gh release create "$TAG" firmware/* \
             --repo "${{ github.repository }}" \
-            --title "Redmi AX6000 (mtkuboot 110M) ImmortalWrt ${TAG}" \
-            --notes "Source: chasey-dev/immortalwrt-mt798x-rebase (${{ inputs.source_branch }}) | Layout: mtkuboot 110M + NMBM bad-block check (bl-mt798x-dhcpd compatible) | Built-in: LianXia233/atomdns-openwrt, AdGuardHome, mwan3, Argon, UPnP, WireGuard, Tailscale + luci-app-tailscale-community, ddns-go, ubi-utils(ubihealthd), nand-utils"
+            --title "$TITLE" \
+            --notes-file /tmp/release-notes.md
 
           # Delete all older releases and their tags so Releases keeps only the latest build
           for old_tag in $(gh release list --repo "${{ github.repository }}" --limit 100 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName"); do
