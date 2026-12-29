@@ -15,6 +15,10 @@ on:
         description: "chasey-dev/immortalwrt-mt798x-rebase 分支"
         type: string
         default: "25.12"
+      atomdns_tag:
+        description: "可选：锁定 atomdns-openwrt Release Tag（留空则拉取 latest）"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -232,52 +236,123 @@ jobs:
           echo "${ISP_SPLIT_TAG}" > isp-split-version.txt
           echo "Integrated ${ISP_SPLIT_REPO} ${ISP_SPLIT_TAG}"
 
-      - name: Integrate metathrone/atomdns-openwrt built-in package
+      - name: Integrate metathrone/atomdns-openwrt built-in package (from Release .apk)
         working-directory: ${{ env.BUILD_DIR }}
         env:
           GH_TOKEN: ${{ github.token }}
+          ATOMDNS_PIN_TAG: ${{ inputs.atomdns_tag }}
         run: |
           set -euo pipefail
           ATOMDNS_REPO="metathrone/atomdns-openwrt"
-          ATOMDNS_TAG=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq '.tag_name')
-          ATOMDNS_VER="${ATOMDNS_TAG#v}"
           ARCH="aarch64_cortex-a53"
-          TAR_NAME="atomdns-openwrt-${ATOMDNS_VER}-${ARCH}.tar.gz"
-          TAR_URL=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq ".assets[] | select(.name == \"${TAR_NAME}\") | .browser_download_url")
-          SUMS_URL=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq '.assets[] | select(.name == "SOURCE_SHA256SUMS") | .browser_download_url')
+          if [ -n "$ATOMDNS_PIN_TAG" ]; then
+            REL_ENDPOINT="repos/${ATOMDNS_REPO}/releases/tags/${ATOMDNS_PIN_TAG}"
+          else
+            REL_ENDPOINT="repos/${ATOMDNS_REPO}/releases/latest"
+          fi
+
+          REL_JSON=$(gh api "$REL_ENDPOINT")
+          ATOMDNS_TAG=$(printf '%s' "$REL_JSON" | jq -r '.tag_name')
+          APK_NAME=$(printf '%s' "$REL_JSON" | jq -r ".assets[] | select(.name | test(\"^atomdns-.*-${ARCH}\\\\.apk$\")) | .name" | head -n1)
+          APK_URL=$(printf '%s' "$REL_JSON" | jq -r ".assets[] | select(.name == \"${APK_NAME}\") | .browser_download_url")
+          APK_DIGEST=$(printf '%s' "$REL_JSON" | jq -r ".assets[] | select(.name == \"${APK_NAME}\") | (.digest // \"\")")
 
           test -n "$ATOMDNS_TAG" && test "$ATOMDNS_TAG" != "null"
-          test -n "$TAR_URL" && test "$TAR_URL" != "null"
-          test -n "$SUMS_URL" && test "$SUMS_URL" != "null"
+          test -n "$APK_NAME" && test "$APK_NAME" != "null"
+          test -n "$APK_URL" && test "$APK_URL" != "null"
 
-          mkdir -p package/atomdns dl
-          curl -fsSL "https://raw.githubusercontent.com/${ATOMDNS_REPO}/${ATOMDNS_TAG}/Makefile" -o package/atomdns/Makefile
-          curl -fsSL "$SUMS_URL" -o dl/SOURCE_SHA256SUMS
-          cp dl/SOURCE_SHA256SUMS package/atomdns/SOURCE_SHA256SUMS
-          curl -fsSL "$TAR_URL" -o "dl/${TAR_NAME}"
+          ATOMDNS_VER=$(printf '%s' "$APK_NAME" | sed -nE 's/^atomdns-([0-9][0-9A-Za-z._-]*)-r([0-9]+)-.*/\1/p')
+          ATOMDNS_REL=$(printf '%s' "$APK_NAME" | sed -nE 's/^atomdns-([0-9][0-9A-Za-z._-]*)-r([0-9]+)-.*/\2/p')
+          [ -n "$ATOMDNS_VER" ] || ATOMDNS_VER="${ATOMDNS_TAG#v}"
+          [ -n "$ATOMDNS_REL" ] || ATOMDNS_REL="1"
 
-          (cd dl && grep " ${TAR_NAME}\$" SOURCE_SHA256SUMS | sha256sum -c -)
-          ATOMDNS_SHA=$(awk -v f="$TAR_NAME" '$2 == f { print $1; exit }' dl/SOURCE_SHA256SUMS)
-          test -n "$ATOMDNS_SHA"
+          mkdir -p package/atomdns
+          curl -fsSL "$APK_URL" -o "package/atomdns/atomdns.apk"
+          if [ -n "$APK_DIGEST" ] && [[ "$APK_DIGEST" == sha256:* ]]; then
+            EXPECT_SHA="${APK_DIGEST#sha256:}"
+            ACTUAL_SHA=$(sha256sum "package/atomdns/atomdns.apk" | awk '{print $1}')
+            echo "Verifying ${APK_NAME} sha256=${ACTUAL_SHA}"
+            test "$ACTUAL_SHA" = "$EXPECT_SHA"
+          fi
 
-          # Align Makefile version and hash explicitly with fetched latest release
-          sed -i "s/^PKG_VERSION?=.*/PKG_VERSION?=${ATOMDNS_VER}/" package/atomdns/Makefile
-          sed -i "s/^PKG_HASH\.aarch64_cortex-a53:=.*/PKG_HASH.aarch64_cortex-a53:=${ATOMDNS_SHA}/" package/atomdns/Makefile
+          cat <<EOF > package/atomdns/Makefile
+          include \$(TOPDIR)/rules.mk
+
+          PKG_NAME:=atomdns
+          PKG_VERSION:=${ATOMDNS_VER}
+          PKG_RELEASE:=${ATOMDNS_REL}
+          PKG_LICENSE:=GPL-3.0-only
+          PKG_MAINTAINER:=metathrone <https://github.com/metathrone>
+
+          include \$(INCLUDE_DIR)/package.mk
+
+          define Package/atomdns
+            SECTION:=luci
+            CATEGORY:=LuCI
+            SUBMENU:=3. Applications
+            TITLE:=MosDNS-compatible DNS splitter and cache (Rust, static)
+            URL:=https://github.com/jasonxtt/atomdns
+            DEPENDS:=+ca-bundle
+          endef
+
+          define Build/Prepare
+          	mkdir -p \$(PKG_BUILD_DIR)
+          endef
+
+          define Build/Compile
+          endef
+
+          define Package/atomdns/conffiles
+          /etc/atomdns/config_custom.yaml
+          /etc/atomdns/sub_config/settings.yaml
+          /etc/atomdns/sub_config/flags.yaml
+          endef
+
+          define Package/atomdns/install
+          	\$(INSTALL_DIR) \$(1)
+          	\$(STAGING_DIR_HOST)/bin/apk extract --allow-untrusted --no-chown --destination \$(1) \$(CURDIR)/atomdns.apk
+          endef
+
+          define Package/atomdns/postinst
+          #!/bin/sh
+          [ -n "\$\${IPKG_INSTROOT}" ] && exit 0
+          rm -f /etc/atomdns/takeover.wanted
+          /etc/init.d/atomdns-recover enable
+          /etc/init.d/atomdns enable
+          /etc/init.d/atomdns restart
+          rm -rf /tmp/luci-modulecache /tmp/luci-indexcache*
+          killall -q -HUP rpcd 2>/dev/null
+          exit 0
+          endef
+
+          define Package/atomdns/prerm
+          #!/bin/sh
+          [ -n "\$\${IPKG_INSTROOT}" ] && exit 0
+          /usr/bin/atomdns-dnsctl restore >/dev/null 2>&1
+          /etc/init.d/atomdns stop
+          /etc/init.d/atomdns disable
+          /etc/init.d/atomdns-recover disable
+          rm -rf /tmp/luci-modulecache /tmp/luci-indexcache*
+          killall -q -HUP rpcd 2>/dev/null
+          exit 0
+          endef
+
+          \$(eval \$(call BuildPackage,atomdns))
+          EOF
 
           if [ -d "$GITHUB_WORKSPACE/files" ]; then
             cp -rv "$GITHUB_WORKSPACE/files/." files/
           fi
 
           echo "${ATOMDNS_TAG}" > atomdns-version.txt
-          # Extract the exact upstream jasonxtt/atomdns version bundled into this atomdns-openwrt release
-          ATOMDNS_BODY=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq '.body // ""')
+          ATOMDNS_BODY=$(printf '%s' "$REL_JSON" | jq -r '.body // ""')
           ATOMDNS_UPSTREAM_TAG=$(printf '%s\n' "$ATOMDNS_BODY" | sed -nE 's/.*上游版本[：:][[:space:]]*(v?[0-9][0-9A-Za-z._-]*).*/\1/p' | head -n1 || true)
           if [ -z "$ATOMDNS_UPSTREAM_TAG" ]; then
             ATOMDNS_UPSTREAM_TAG=$(gh api "repos/jasonxtt/atomdns/releases/latest" --jq '.tag_name // "unknown"' 2>/dev/null || echo "unknown")
           fi
           [ -n "$ATOMDNS_UPSTREAM_TAG" ] || ATOMDNS_UPSTREAM_TAG="unknown"
           echo "${ATOMDNS_UPSTREAM_TAG}" > atomdns-upstream-version.txt
-          echo "Integrated atomdns-openwrt ${ATOMDNS_TAG} (upstream ${ATOMDNS_UPSTREAM_TAG}, ${TAR_NAME}, sha256=${ATOMDNS_SHA})"
+          echo "Integrated atomdns-openwrt ${ATOMDNS_TAG} (upstream ${ATOMDNS_UPSTREAM_TAG}, apk=${APK_NAME})"
 
       - name: Configure and verify .config, 110M mtkuboot layout & NMBM bad-block checks
         working-directory: ${{ env.BUILD_DIR }}
