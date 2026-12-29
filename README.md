@@ -85,13 +85,13 @@ mtdinfo -a
 | **WireGuard VPN** | `luci-proto-wireguard` + `wireguard-tools` + `kmod-wireguard` + `qrencode`（带外应急通道，支持二维码配置） |
 | **Tailscale（Headscale 接入）** | `tailscale` + `luci-app-tailscale-community` + `kmod-tun`（`fw_mode=nftables`，支持 LuCI 配置自定义 Headscale 服务器、子网路由与局域网免装客户端访问 Tailnet） |
 | **UPnP（游戏主机联机）** | `luci-app-upnp` + `miniupnpd-nftables`（适配 `fw4` nftables） |
-| **DDNS** | `luci-app-ddns-go` |
+| **DDNS** | `ddns-scripts` + `ddns-scripts-cloudflare`（Cloudflare API v4）+ `luci-app-ddns`（中文翻译） |
 | **MTK 专属 LuCI 工具** | `luci-app-mtwifi-cfg`、`luci-app-turboacc-mtk`（HWNAT）、`luci-app-eqos-mtk`、`uboot-envtools` |
 | **运维与排障工具** | `curl`、`ca-bundle`、`ca-certificates`、`ip-full`、`openssh-sftp-server`、`tcpdump-mini`、`kmod-br-netfilter`、`nano`、`htop`、`zram-swap` |
 
 ### 明确排除的重型 / 冲突包
 
-已在 [`config.seed`](./config.seed) 中显式禁用以下软件包以保持轻量稳定并与 `fw4` / `mwan3-nft` 纯 `nftables` 栈对齐：`ipset`、`kmod-ipt-ipset`、`iptables-nft`、`ip6tables-nft`、`dnsmasq_full_ipset`、`nftables-nojson`（统一使用 `nftables-json`）、`mosdns` / `luci-app-mosdns`、`docker` / `dockerd` / `luci-app-dockerman`、`samba4-server` / `luci-app-samba4`、`luci-app-passwall` / `passwall2`、`luci-app-openclash`、`luci-app-homeproxy`、`luci-app-ssr-plus`、`dae` / `luci-app-dae`、`tcpdump`（改用 `tcpdump-mini`）。
+已在 [`config.seed`](./config.seed) 中显式禁用以下软件包以保持轻量稳定并与 `fw4` / `mwan3-nft` 纯 `nftables` 栈对齐：`ipset`、`kmod-ipt-ipset`、`iptables-nft`、`ip6tables-nft`、`dnsmasq_full_ipset`、`nftables-nojson`（统一使用 `nftables-json`）、`ddns-go` / `luci-app-ddns-go`（改用轻量 `ddns-scripts` + `ddns-scripts-cloudflare`）、`mosdns` / `luci-app-mosdns`、`docker` / `dockerd` / `luci-app-dockerman`、`samba4-server` / `luci-app-samba4`、`luci-app-passwall` / `passwall2`、`luci-app-openclash`、`luci-app-homeproxy`、`luci-app-ssr-plus`、`dae` / `luci-app-dae`、`tcpdump`（改用 `tcpdump-mini`）。
 
 ---
 

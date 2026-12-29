@@ -57,8 +57,13 @@ CONFIG_PACKAGE_luci-app-tailscale-community=y
 CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-cn=y
 CONFIG_PACKAGE_kmod-tun=y
 
-# DDNS
-CONFIG_PACKAGE_luci-app-ddns-go=y
+# DDNS (lightweight ddns-scripts + Cloudflare API v4 + LuCI; replaces ddns-go)
+CONFIG_PACKAGE_ddns-scripts=y
+CONFIG_PACKAGE_ddns-scripts-cloudflare=y
+CONFIG_PACKAGE_luci-app-ddns=y
+CONFIG_PACKAGE_luci-i18n-ddns-zh-cn=y
+# CONFIG_PACKAGE_ddns-go is not set
+# CONFIG_PACKAGE_luci-app-ddns-go is not set
 
 # Flash bad-block check/verification & U-Boot env compatibility (NMBM + UBI scrubbing + NAND tests)
 CONFIG_PACKAGE_ubi-utils=y
