@@ -85,6 +85,23 @@ jobs:
           echo "mwan3-nft commit: $(git -C feeds/packages/net/mwan3 log -1 --format='%h %cs %s')"
           echo "luci-app-mwan3-nft commit: $(git -C feeds/luci/applications/luci-app-mwan3 log -1 --format='%h %cs %s')"
 
+          # Cherry-pick newer self-contained packages from immortalwrt master (keeping feeds on openwrt-25.12 for ABI safety)
+          rm -rf /tmp/immortalwrt-luci-master /tmp/immortalwrt-packages-master
+          git clone --depth=1 --filter=blob:none --sparse -b master https://github.com/immortalwrt/luci.git /tmp/immortalwrt-luci-master
+          git -C /tmp/immortalwrt-luci-master sparse-checkout set themes/luci-theme-argon
+          rm -rf feeds/luci/themes/luci-theme-argon
+          cp -r /tmp/immortalwrt-luci-master/themes/luci-theme-argon feeds/luci/themes/luci-theme-argon
+          echo "argon-master commit: $(git -C /tmp/immortalwrt-luci-master log -1 --format='%h %cs %s')"
+
+          git clone --depth=1 --filter=blob:none --sparse -b master https://github.com/immortalwrt/packages.git /tmp/immortalwrt-packages-master
+          git -C /tmp/immortalwrt-packages-master sparse-checkout set net/tailscale
+          rm -rf feeds/packages/net/tailscale
+          cp -r /tmp/immortalwrt-packages-master/net/tailscale feeds/packages/net/tailscale
+          # Preserve openwrt-25.12 golang1.27/host build dependency when backporting tailscale from master
+          sed -i 's|^PKG_BUILD_DEPENDS:=golang/host$|PKG_BUILD_DEPENDS:=golang1.27/host|' feeds/packages/net/tailscale/Makefile
+          echo "tailscale-master commit: $(git -C /tmp/immortalwrt-packages-master log -1 --format='%h %cs %s')"
+          rm -rf /tmp/immortalwrt-luci-master /tmp/immortalwrt-packages-master
+
           # Rebuild feed indexes before installing so package metadata drops legacy iptables/ipset dependencies
           ./scripts/feeds update -i 2>&1 | tee -a feeds-update.log
           ./scripts/feeds install -a 2>&1 | tee feeds-install.log
