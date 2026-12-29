@@ -109,6 +109,28 @@ jobs:
           cp -r /tmp/openwrt-isp-split/luci-app-isp-split/. package/luci-app-isp-split/
           cp -f /tmp/openwrt-isp-split/LICENSE package/luci-app-isp-split/LICENSE
 
+          # Patch Argon theme header::after overlap and fill missing Chinese ISP labels in LuCI views
+          cat <<'EOF' >> package/luci-app-isp-split/htdocs/luci-static/resources/isp-split/isp-split.css
+
+          /* Argon header::after fix: prevent Argon theme global header rules from drawing a purple bar across .isp-topbar */
+          .isp-app header.isp-topbar {
+          	color: var(--isp-text);
+          	position: relative;
+          }
+          .isp-app header.isp-topbar::after,
+          .isp-app header::after {
+          	content: none !important;
+          	display: none !important;
+          	height: 0 !important;
+          	background: none !important;
+          }
+          EOF
+          for js in package/luci-app-isp-split/htdocs/luci-static/resources/view/isp-split/config.js \
+                    package/luci-app-isp-split/htdocs/luci-static/resources/view/isp-split/overview.js \
+                    package/luci-app-isp-split/htdocs/luci-static/resources/view/isp-split/wizard.js; do
+            sed -i "s/cmcc: '中国移动', mobile: '中国移动'/cmcc: '中国移动', mobile: '中国移动',\n\tcernet: '中国教育网', chinabtn: '铁通 \/ 广电', gwbn: '长城宽带',\n\tothernet: '其他国内 \/ IDC', hk: '中国香港', mo: '中国澳门', tw: '中国台湾'/" "$js"
+          done
+
           echo "${ISP_SPLIT_TAG}" > isp-split-version.txt
           echo "Integrated ${ISP_SPLIT_REPO} ${ISP_SPLIT_TAG}"
 
