@@ -15,10 +15,6 @@ on:
         description: "chasey-dev/immortalwrt-mt798x-rebase 分支"
         type: string
         default: "25.12"
-      atomdns_tag:
-        description: "可选：锁定 atomdns-openwrt Release Tag（留空则拉取 latest）"
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -240,18 +236,11 @@ jobs:
         working-directory: ${{ env.BUILD_DIR }}
         env:
           GH_TOKEN: ${{ github.token }}
-          ATOMDNS_PIN_TAG: ${{ inputs.atomdns_tag }}
         run: |
           set -euo pipefail
           ATOMDNS_REPO="metathrone/atomdns-openwrt"
           ARCH="aarch64_cortex-a53"
-          if [ -n "$ATOMDNS_PIN_TAG" ]; then
-            REL_ENDPOINT="repos/${ATOMDNS_REPO}/releases/tags/${ATOMDNS_PIN_TAG}"
-          else
-            REL_ENDPOINT="repos/${ATOMDNS_REPO}/releases/latest"
-          fi
-
-          REL_JSON=$(gh api "$REL_ENDPOINT")
+          REL_JSON=$(gh api "repos/${ATOMDNS_REPO}/releases/latest")
           ATOMDNS_TAG=$(printf '%s' "$REL_JSON" | jq -r '.tag_name')
           APK_NAME=$(printf '%s' "$REL_JSON" | jq -r ".assets[] | select(.name | test(\"^atomdns-.*-${ARCH}\\\\.apk$\")) | .name" | head -n1)
           APK_URL=$(printf '%s' "$REL_JSON" | jq -r ".assets[] | select(.name == \"${APK_NAME}\") | .browser_download_url")
