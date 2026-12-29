@@ -38,10 +38,12 @@ jobs:
     timeout-minutes: 350
     outputs:
       atomdns_tag: ${{ steps.collect.outputs.atomdns_tag }}
+      atomdns_upstream_tag: ${{ steps.collect.outputs.atomdns_upstream_tag }}
       ver_adguardhome: ${{ steps.collect.outputs.ver_adguardhome }}
       ver_mwan3: ${{ steps.collect.outputs.ver_mwan3 }}
       ver_isp_split: ${{ steps.collect.outputs.ver_isp_split }}
       ver_atomdns: ${{ steps.collect.outputs.ver_atomdns }}
+      ver_argon: ${{ steps.collect.outputs.ver_argon }}
       ver_tailscale: ${{ steps.collect.outputs.ver_tailscale }}
       sha_factory: ${{ steps.collect.outputs.sha_factory }}
       sha_sysupgrade: ${{ steps.collect.outputs.sha_sysupgrade }}
@@ -250,7 +252,15 @@ jobs:
           fi
 
           echo "${ATOMDNS_TAG}" > atomdns-version.txt
-          echo "Integrated atomdns-openwrt ${ATOMDNS_TAG} (${TAR_NAME}, sha256=${ATOMDNS_SHA})"
+          # Extract the exact upstream jasonxtt/atomdns version bundled into this atomdns-openwrt release
+          ATOMDNS_BODY=$(gh api "repos/${ATOMDNS_REPO}/releases/latest" --jq '.body // ""')
+          ATOMDNS_UPSTREAM_TAG=$(printf '%s\n' "$ATOMDNS_BODY" | sed -nE 's/.*上游版本[：:][[:space:]]*(v?[0-9][0-9A-Za-z._-]*).*/\1/p' | head -n1 || true)
+          if [ -z "$ATOMDNS_UPSTREAM_TAG" ]; then
+            ATOMDNS_UPSTREAM_TAG=$(gh api "repos/jasonxtt/atomdns/releases/latest" --jq '.tag_name // "unknown"' 2>/dev/null || echo "unknown")
+          fi
+          [ -n "$ATOMDNS_UPSTREAM_TAG" ] || ATOMDNS_UPSTREAM_TAG="unknown"
+          echo "${ATOMDNS_UPSTREAM_TAG}" > atomdns-upstream-version.txt
+          echo "Integrated atomdns-openwrt ${ATOMDNS_TAG} (upstream ${ATOMDNS_UPSTREAM_TAG}, ${TAR_NAME}, sha256=${ATOMDNS_SHA})"
 
       - name: Configure and verify .config, 110M mtkuboot layout & NMBM bad-block checks
         working-directory: ${{ env.BUILD_DIR }}
@@ -300,18 +310,22 @@ jobs:
             fi
           }
           ATOMDNS_TAG=$(cat "$BUILD_DIR/atomdns-version.txt" 2>/dev/null || echo "unknown")
+          ATOMDNS_UPSTREAM_TAG=$(cat "$BUILD_DIR/atomdns-upstream-version.txt" 2>/dev/null || echo "unknown")
           VER_AGH=$(pkg_ver adguardhome); [ -n "$VER_AGH" ] || VER_AGH="unknown"
           VER_MWAN3=$(pkg_ver mwan3); [ -n "$VER_MWAN3" ] || VER_MWAN3="unknown"
           VER_ISP_SPLIT=$(pkg_ver isp-split); [ -n "$VER_ISP_SPLIT" ] || VER_ISP_SPLIT="unknown"
           VER_ATOMDNS=$(pkg_ver atomdns); [ -n "$VER_ATOMDNS" ] || VER_ATOMDNS="unknown"
+          VER_ARGON=$(pkg_ver luci-theme-argon); [ -n "$VER_ARGON" ] || VER_ARGON="unknown"
           VER_TAILSCALE=$(pkg_ver tailscale); [ -n "$VER_TAILSCALE" ] || VER_TAILSCALE="unknown"
 
           {
             echo "atomdns_tag=${ATOMDNS_TAG}"
+            echo "atomdns_upstream_tag=${ATOMDNS_UPSTREAM_TAG}"
             echo "ver_adguardhome=${VER_AGH}"
             echo "ver_mwan3=${VER_MWAN3}"
             echo "ver_isp_split=${VER_ISP_SPLIT}"
             echo "ver_atomdns=${VER_ATOMDNS}"
+            echo "ver_argon=${VER_ARGON}"
             echo "ver_tailscale=${VER_TAILSCALE}"
             echo "file_factory=${FILE_FACTORY}"
             echo "file_sysupgrade=${FILE_SYSUPGRADE}"
@@ -357,10 +371,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ATOMDNS_TAG: ${{ needs.build.outputs.atomdns_tag }}
+          ATOMDNS_UPSTREAM_TAG: ${{ needs.build.outputs.atomdns_upstream_tag }}
           VER_AGH: ${{ needs.build.outputs.ver_adguardhome }}
           VER_MWAN3: ${{ needs.build.outputs.ver_mwan3 }}
           VER_ISP_SPLIT: ${{ needs.build.outputs.ver_isp_split }}
           VER_ATOMDNS: ${{ needs.build.outputs.ver_atomdns }}
+          VER_ARGON: ${{ needs.build.outputs.ver_argon }}
           VER_TAILSCALE: ${{ needs.build.outputs.ver_tailscale }}
           FILE_FACTORY: ${{ needs.build.outputs.file_factory }}
           FILE_SYSUPGRADE: ${{ needs.build.outputs.file_sysupgrade }}
@@ -376,13 +392,14 @@ jobs:
           ### 基本信息
           - **Source**: \`chasey-dev/immortalwrt-mt798x-rebase\` (\`${{ inputs.source_branch }}\`)
           - **Layout**: \`mtkuboot 110M\` + NMBM bad-block check (\`bl-mt798x-dhcpd\` compatible)
-          - **AtomDNS Version**: \`${ATOMDNS_TAG}\`
+          - **AtomDNS Version**: \`${ATOMDNS_UPSTREAM_TAG}\`
 
           ### Built-in 插件
           - **AdGuardHome**: \`${VER_AGH}\`
           - **mwan3 (nftables)**: \`${VER_MWAN3}\`
           - **isp-split**: \`${VER_ISP_SPLIT}\`
-          - **AtomDNS**: \`${VER_ATOMDNS}\`
+          - **AtomDNS-OpenWRT**: \`${VER_ATOMDNS}\`
+          - **Argon**: \`${VER_ARGON}\`
           - **Tailscale**: \`${VER_TAILSCALE}\`
 
           ### SHA256 校验
