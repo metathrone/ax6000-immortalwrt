@@ -128,8 +128,15 @@ jobs:
           for js in package/luci-app-isp-split/htdocs/luci-static/resources/view/isp-split/config.js \
                     package/luci-app-isp-split/htdocs/luci-static/resources/view/isp-split/overview.js \
                     package/luci-app-isp-split/htdocs/luci-static/resources/view/isp-split/wizard.js; do
+            sed -i "s/E('header', { 'class': 'isp-topbar' }/E('div', { 'class': 'isp-topbar' }/g" "$js"
             sed -i "s/cmcc: '中国移动', mobile: '中国移动'/cmcc: '中国移动', mobile: '中国移动',\n\tcernet: '中国教育网', chinabtn: '铁通 \/ 广电', gwbn: '长城宽带',\n\tothernet: '其他国内 \/ IDC', hk: '中国香港', mo: '中国澳门', tw: '中国台湾'/" "$js"
+            sed -i "s/return E('div', { 'class': 'isp-logo-box' }, \[ _('兜底') \]);/var _SHORT={cernet:'教育',chinabtn:'铁通',gwbn:'长宽',othernet:'其他',hk:'香港',mo:'澳门',tw:'台湾'}; return E('div', { 'class': 'isp-logo-box' }, [ _SHORT[src] || _('兜底') ]);/" "$js"
           done
+          # Also scope Argon's bare header/header::after selector to header.bg-primary in built firmware
+          if [ -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css ]; then
+            sed -i "s/^header {$/header.bg-primary {/; s/^header::after {$/header.bg-primary::after {/" \
+              feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
+          fi
 
           echo "${ISP_SPLIT_TAG}" > isp-split-version.txt
           echo "Integrated ${ISP_SPLIT_REPO} ${ISP_SPLIT_TAG}"
