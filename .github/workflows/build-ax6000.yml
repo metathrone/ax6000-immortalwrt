@@ -40,10 +40,6 @@ jobs:
       atomdns_tag: ${{ steps.collect.outputs.atomdns_tag }}
       atomdns_upstream_tag: ${{ steps.collect.outputs.atomdns_upstream_tag }}
       source_commit: ${{ steps.collect.outputs.source_commit }}
-      commit_mwan3: ${{ steps.collect.outputs.commit_mwan3 }}
-      commit_luci_mwan3: ${{ steps.collect.outputs.commit_luci_mwan3 }}
-      commit_argon: ${{ steps.collect.outputs.commit_argon }}
-      commit_tailscale: ${{ steps.collect.outputs.commit_tailscale }}
       commit_isp_split: ${{ steps.collect.outputs.commit_isp_split }}
       ver_adguardhome: ${{ steps.collect.outputs.ver_adguardhome }}
       ver_mwan3: ${{ steps.collect.outputs.ver_mwan3 }}
@@ -89,8 +85,6 @@ jobs:
           rm -rf feeds/packages/net/mwan3 feeds/luci/applications/luci-app-mwan3
           git clone --depth=1 -b openwrt-25.12 https://github.com/dl12345/mwan3.git feeds/packages/net/mwan3
           git clone --depth=1 -b openwrt-25.12 https://github.com/dl12345/luci-app-mwan3.git feeds/luci/applications/luci-app-mwan3
-          git -C feeds/packages/net/mwan3 log -1 --format='%h %cs' > commit-mwan3.txt
-          git -C feeds/luci/applications/luci-app-mwan3 log -1 --format='%h %cs' > commit-luci-mwan3.txt
           echo "mwan3-nft commit: $(git -C feeds/packages/net/mwan3 log -1 --format='%h %cs %s')"
           echo "luci-app-mwan3-nft commit: $(git -C feeds/luci/applications/luci-app-mwan3 log -1 --format='%h %cs %s')"
 
@@ -100,7 +94,6 @@ jobs:
           git -C /tmp/immortalwrt-luci-master sparse-checkout set themes/luci-theme-argon
           rm -rf feeds/luci/themes/luci-theme-argon
           cp -r /tmp/immortalwrt-luci-master/themes/luci-theme-argon feeds/luci/themes/luci-theme-argon
-          git -C /tmp/immortalwrt-luci-master log -1 --format='%h %cs' > commit-argon.txt
           echo "argon-master commit: $(git -C /tmp/immortalwrt-luci-master log -1 --format='%h %cs %s')"
 
           git clone --depth=1 --filter=blob:none --sparse -b master https://github.com/immortalwrt/packages.git /tmp/immortalwrt-packages-master
@@ -109,7 +102,6 @@ jobs:
           cp -r /tmp/immortalwrt-packages-master/net/tailscale feeds/packages/net/tailscale
           # Preserve openwrt-25.12 golang1.27/host build dependency when backporting tailscale from master
           sed -i 's|^PKG_BUILD_DEPENDS:=golang/host$|PKG_BUILD_DEPENDS:=golang1.27/host|' feeds/packages/net/tailscale/Makefile
-          git -C /tmp/immortalwrt-packages-master log -1 --format='%h %cs' > commit-tailscale.txt
           echo "tailscale-master commit: $(git -C /tmp/immortalwrt-packages-master log -1 --format='%h %cs %s')"
           rm -rf /tmp/immortalwrt-luci-master /tmp/immortalwrt-packages-master
 
@@ -405,10 +397,6 @@ jobs:
           ATOMDNS_TAG=$(cat "$BUILD_DIR/atomdns-version.txt" 2>/dev/null || echo "unknown")
           ATOMDNS_UPSTREAM_TAG=$(cat "$BUILD_DIR/atomdns-upstream-version.txt" 2>/dev/null || echo "unknown")
           SOURCE_COMMIT=$(cat "$BUILD_DIR/source-commit.txt" 2>/dev/null || echo "unknown")
-          COMMIT_MWAN3=$(cat "$BUILD_DIR/commit-mwan3.txt" 2>/dev/null || echo "unknown")
-          COMMIT_LUCI_MWAN3=$(cat "$BUILD_DIR/commit-luci-mwan3.txt" 2>/dev/null || echo "unknown")
-          COMMIT_ARGON=$(cat "$BUILD_DIR/commit-argon.txt" 2>/dev/null || echo "unknown")
-          COMMIT_TAILSCALE=$(cat "$BUILD_DIR/commit-tailscale.txt" 2>/dev/null || echo "unknown")
           COMMIT_ISP_SPLIT=$(cat "$BUILD_DIR/commit-isp-split.txt" 2>/dev/null || echo "unknown")
           VER_AGH=$(pkg_ver adguardhome); [ -n "$VER_AGH" ] || VER_AGH="unknown"
           VER_MWAN3=$(pkg_ver mwan3); [ -n "$VER_MWAN3" ] || VER_MWAN3="unknown"
@@ -421,10 +409,6 @@ jobs:
             echo "atomdns_tag=${ATOMDNS_TAG}"
             echo "atomdns_upstream_tag=${ATOMDNS_UPSTREAM_TAG}"
             echo "source_commit=${SOURCE_COMMIT}"
-            echo "commit_mwan3=${COMMIT_MWAN3}"
-            echo "commit_luci_mwan3=${COMMIT_LUCI_MWAN3}"
-            echo "commit_argon=${COMMIT_ARGON}"
-            echo "commit_tailscale=${COMMIT_TAILSCALE}"
             echo "commit_isp_split=${COMMIT_ISP_SPLIT}"
             echo "ver_adguardhome=${VER_AGH}"
             echo "ver_mwan3=${VER_MWAN3}"
@@ -478,10 +462,6 @@ jobs:
           ATOMDNS_TAG: ${{ needs.build.outputs.atomdns_tag }}
           ATOMDNS_UPSTREAM_TAG: ${{ needs.build.outputs.atomdns_upstream_tag }}
           SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
-          COMMIT_MWAN3: ${{ needs.build.outputs.commit_mwan3 }}
-          COMMIT_LUCI_MWAN3: ${{ needs.build.outputs.commit_luci_mwan3 }}
-          COMMIT_ARGON: ${{ needs.build.outputs.commit_argon }}
-          COMMIT_TAILSCALE: ${{ needs.build.outputs.commit_tailscale }}
           COMMIT_ISP_SPLIT: ${{ needs.build.outputs.commit_isp_split }}
           VER_AGH: ${{ needs.build.outputs.ver_adguardhome }}
           VER_MWAN3: ${{ needs.build.outputs.ver_mwan3 }}
@@ -507,11 +487,11 @@ jobs:
 
           ### Built-in 插件
           - **AdGuardHome**: \`${VER_AGH}\`
-          - **mwan3 (nftables)**: \`${VER_MWAN3}\` (\`mwan3\`: \`${COMMIT_MWAN3}\`, \`luci-app-mwan3\`: \`${COMMIT_LUCI_MWAN3}\`)
+          - **mwan3 (nftables)**: \`${VER_MWAN3}\`
           - **isp-split**: \`${VER_ISP_SPLIT}\` (\`${COMMIT_ISP_SPLIT}\`)
           - **AtomDNS-OpenWRT**: \`${VER_ATOMDNS}\`
-          - **Argon**: \`${VER_ARGON}\` (\`${COMMIT_ARGON}\`)
-          - **Tailscale**: \`${VER_TAILSCALE}\` (\`${COMMIT_TAILSCALE}\`)
+          - **Argon**: \`${VER_ARGON}\`
+          - **Tailscale**: \`${VER_TAILSCALE}\`
 
           ### SHA256 校验
           - \`${FILE_FACTORY}\`
