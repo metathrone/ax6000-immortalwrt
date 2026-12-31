@@ -88,7 +88,7 @@ mtdinfo -a
 | **DDNS** | `ddns-scripts` + `ddns-scripts-cloudflare`（Cloudflare API v4）+ `luci-app-ddns`（中文翻译） |
 | **MTK 专属 LuCI 工具** | `luci-app-mtwifi-cfg`、`luci-app-turboacc-mtk`（HWNAT）、`luci-app-eqos-mtk`、`uboot-envtools` |
 | **运维与排障工具** | `curl`、`ca-bundle`、`ca-certificates`、`ip-full`、`openssh-sftp-server`、`tcpdump-mini`、`kmod-br-netfilter`、`nano`、`htop`、`zram-swap` |
-| **二层隧道扩展** | `vxlan`、`kmod-vxlan`、`gre`、`kmod-gre`（支持无标签 IPv4 承载 `VXLAN` / `GRETAP` 二层隧道，用于绕开部分光猫 2.5G 口 VLAN 过滤实现网口回传扩展） |
+| **二层隧道扩展** | `gre`、`kmod-gre`（支持无标签 IPv4 承载 `GRETAP` 二层隧道，用于绕开部分光猫 2.5G 口 VLAN 过滤实现网口回传扩展） |
 
 ### 明确排除的重型 / 冲突包
 

@@ -81,9 +81,7 @@ CONFIG_PACKAGE_openssh-sftp-server=y
 CONFIG_PACKAGE_tcpdump-mini=y
 CONFIG_PACKAGE_kmod-br-netfilter=y
 
-# L2 tunnel support (for untagged LAN expansion over modem uplink, e.g. HG5382A)
-CONFIG_PACKAGE_vxlan=y
-CONFIG_PACKAGE_kmod-vxlan=y
+# L2 tunnel support (for untagged GRETAP LAN expansion over modem uplink, e.g. HG5382A)
 CONFIG_PACKAGE_gre=y
 CONFIG_PACKAGE_kmod-gre=y
 
