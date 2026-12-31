@@ -505,21 +505,13 @@ jobs:
           - **Layout**: \`mtkuboot 110M\` + NMBM bad-block check (\`bl-mt798x-dhcpd\` compatible)
           - **AtomDNS Version**: \`${ATOMDNS_UPSTREAM_TAG}\`
 
-          ### 上游源端提交
-          - **immortalwrt-mt798x-rebase**: \`${SOURCE_COMMIT}\`
-          - **dl12345/mwan3**: \`${COMMIT_MWAN3}\`
-          - **dl12345/luci-app-mwan3**: \`${COMMIT_LUCI_MWAN3}\`
-          - **immortalwrt/luci (argon)**: \`${COMMIT_ARGON}\`
-          - **immortalwrt/packages (tailscale)**: \`${COMMIT_TAILSCALE}\`
-          - **jihebube/openwrt-isp-split**: \`${COMMIT_ISP_SPLIT}\`
-
           ### Built-in 插件
           - **AdGuardHome**: \`${VER_AGH}\`
-          - **mwan3 (nftables)**: \`${VER_MWAN3}\`
-          - **isp-split**: \`${VER_ISP_SPLIT}\`
+          - **mwan3 (nftables)**: \`${VER_MWAN3}\` (\`mwan3\`: \`${COMMIT_MWAN3}\`, \`luci-app-mwan3\`: \`${COMMIT_LUCI_MWAN3}\`)
+          - **isp-split**: \`${VER_ISP_SPLIT}\` (\`${COMMIT_ISP_SPLIT}\`)
           - **AtomDNS-OpenWRT**: \`${VER_ATOMDNS}\`
-          - **Argon**: \`${VER_ARGON}\`
-          - **Tailscale**: \`${VER_TAILSCALE}\`
+          - **Argon**: \`${VER_ARGON}\` (\`${COMMIT_ARGON}\`)
+          - **Tailscale**: \`${VER_TAILSCALE}\` (\`${COMMIT_TAILSCALE}\`)
 
           ### SHA256 校验
           - \`${FILE_FACTORY}\`
